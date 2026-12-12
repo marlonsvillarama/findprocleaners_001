@@ -1,0 +1,10 @@
+Sample work photos for the demo listings only. Delete this folder before launch.
+All are CC0 or public domain on Wikimedia Commons:
+kitchen.jpg: Blue white kitchen interior (Unsplash).jpg | CC0 | https://commons.wikimedia.org/wiki/File:Blue_white_kitchen_interior_(Unsplash).jpg
+living-room.jpg: Living room (Unsplash).jpg | CC0 | https://commons.wikimedia.org/wiki/File:Living_room_(Unsplash).jpg
+dining-room.jpg: Warm light in the dining room (Unsplash).jpg | CC0 | https://commons.wikimedia.org/wiki/File:Warm_light_in_the_dining_room_(Unsplash).jpg
+bathroom.jpg: White towel in tiled bathroom (Unsplash).jpg | CC0 | https://commons.wikimedia.org/wiki/File:White_towel_in_tiled_bathroom_(Unsplash).jpg
+carpet.jpg: Carpet Cleaning Machine Rug Doctor.jpg | Public domain | https://commons.wikimedia.org/wiki/File:Carpet_Cleaning_Machine_Rug_Doctor.jpg
+office.jpg: Minimalist office decor at 1540 7th St (Unsplash).jpg | CC0 | https://commons.wikimedia.org/wiki/File:Minimalist_office_decor_at_1540_7th_St_(Unsplash).jpg
+driveway.jpg: Exposed Aggregate Driveway in Melbourne.png | CC0 | https://commons.wikimedia.org/wiki/File:Exposed_Aggregate_Driveway_in_Melbourne.png
+lounge.jpg: Modern wooden house interior (Unsplash).jpg | CC0 | https://commons.wikimedia.org/wiki/File:Modern_wooden_house_interior_(Unsplash).jpg

@@ -1,94 +1,54 @@
 <script>
-    import Button from "../ui/button/button.svelte";
-    import Separator from "../ui/separator/separator.svelte";
+	import { page as pageState } from '$app/state';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import { cn } from '$lib/utils.js';
 
-    import {
-        ChevronLeft,
-        ChevronsLeft,
-        ChevronRight,
-        ChevronsRight
-    } from "@lucide/svelte";
+	let { data } = $props();
 
-    let { data } = $props();
-    console.log('paginator', {
-        slug: data.slug,
-        page: data.page,
-        sort: data.sort,
-        order: data.order,
-        types: data.types,
-        count: data.count,
-        firstIndex: data.firstIndex,
-        lastIndex: data.lastIndex,
-        hasPrevious: data.hasPrevious,
-        hasNext: data.hasNext
-    });
+	function href(n) {
+		const u = new URL(pageState.url);
+		u.searchParams.set('page', String(n));
+		return `${u.pathname}${u.search}`;
+	}
 
-    let selectedSort = $state(`${data.sort || ''}|${data.order}`);
-    let selectedTypes = $state(data?.types?.length > 0 ? data.types : []);
+	/** Compact page list: 1 … 4 5 6 … 12 */
+	const pages = $derived.by(() => {
+		const { page, pageCount } = data;
+		const set = new Set([1, pageCount, page - 1, page, page + 1]);
+		const list = [...set].filter((n) => n >= 1 && n <= pageCount).sort((a, b) => a - b);
+		const out = [];
+		list.forEach((n, i) => {
+			if (i > 0 && n - list[i - 1] > 1) out.push(null);
+			out.push(n);
+		});
+		return out;
+	});
 
-    const gotoPage = (page) => {
-        let sortParts = selectedSort.split('|');
-        let url = `/search/${data.slug}?page=${page}&sort=${sortParts[0]}`;
-
-        if (sortParts.length > 1) {
-            url = `${url}&order=${sortParts[1]}`
-        }
-
-        if (selectedTypes.length > 0) {
-            url = `${url}&types=${selectedTypes.filter(t => !!t === true).join(',')}`
-        }
-        console.log('paginator new url', url);
-        window.location = url;
-    };
+	const base =
+		'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-3 font-semibold';
 </script>
 
-<div class="flex items-center justify-between py-1">
-    <div>
-        <h2 class="text-xs md:text-sm font-light">{data.firstIndex} to {data.lastIndex} of {data.count} cleaners</h2>
-    </div>
-    <div class="flex flex-1 items-center justify-end gap-2">
-        <div class="flex w-full items-center gap-8 lg:w-fit">
-            <div class="ml-auto flex items-center gap-1 md:gap-2 lg:ml-0">
-                <Button
-                    variant="outline"
-                    class="h-6 w-6 md:h-8 md:w-8 p-0 lg:flex cursor-pointer"
-                    onclick={() => gotoPage(1)}
-                    disabled={!data.hasPrevious}
-                >
-                    <span class="sr-only">Go to first page</span>
-                    <ChevronsLeft size={16} />
-                </Button>
-                <Button
-                    variant="outline"
-                    class="h-6 w-6 md:h-8 md:w-8 p-0 lg:flex cursor-pointer"
-                    size="icon"
-                    onclick={() => gotoPage(data.page - 1)}
-                    disabled={!data.hasPrevious}
-                >
-                    <span class="sr-only">Go to previous page</span>
-                    <ChevronLeft size={16} />
-                </Button>
-                <Button
-                    variant="outline"
-                    class="h-6 w-6 md:h-8 md:w-8 p-0 lg:flex cursor-pointer"
-                    size="icon"
-                    onclick={() => gotoPage(parseInt(data.page) + 1)}
-                    disabled={!data.hasNext}
-                >
-                    <span class="sr-only">Go to next page</span>
-                    <ChevronRight />
-                </Button>
-                <Button
-                    variant="outline"
-                    class="h-6 w-6 md:h-8 md:w-8 p-0 lg:flex cursor-pointer"
-                    size="icon"
-                    onclick={() => gotoPage(Math.ceil(data.count / 20))}
-                    disabled={!data.hasNext}
-                >
-                    <span class="sr-only">Go to last page</span>
-                    <ChevronsRight />
-                </Button>
-            </div>
-        </div>
-    </div>
-</div>
+{#if data.pageCount > 1}
+	<nav aria-label="Pagination" class="mt-8 flex flex-wrap items-center justify-center gap-1.5">
+		{#if data.page > 1}
+			<a href={href(data.page - 1)} class={cn(base, 'gap-1 text-teal hover:bg-mist')} rel="prev">
+				<ChevronLeft class="size-5" aria-hidden="true" /> Previous
+			</a>
+		{/if}
+		{#each pages as n, i (n ?? `gap-${i}`)}
+			{#if n === null}
+				<span class={cn(base, 'text-slate')} aria-hidden="true">…</span>
+			{:else if n === data.page}
+				<span class={cn(base, 'bg-navy text-white')} aria-current="page">{n}</span>
+			{:else}
+				<a href={href(n)} class={cn(base, 'text-teal hover:bg-mist')} aria-label="Page {n}">{n}</a>
+			{/if}
+		{/each}
+		{#if data.page < data.pageCount}
+			<a href={href(data.page + 1)} class={cn(base, 'gap-1 text-teal hover:bg-mist')} rel="next">
+				Next <ChevronRight class="size-5" aria-hidden="true" />
+			</a>
+		{/if}
+	</nav>
+{/if}

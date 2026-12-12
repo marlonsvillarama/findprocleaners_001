@@ -1,101 +1,61 @@
-import { PUBLIC_SUPABASE_URL } from "$env/static/public"
-import { supabase } from "$lib/supabaseClient";
-import { error } from '@sveltejs/kit';
+import { supabase } from '$lib/supabaseClient';
+import { LISTING_FIELDS, withImage } from '$lib/server/listings.js';
 
-async function getCities () {
-    let { data } = await supabase.from("fpc_cities").select(`
-        id,
-        name,
-        fpc_countries(id, name)
-    `)
-    .eq('country', '1')
-    .order('name');
+async function getFeatured() {
+	const { data, error } = await supabase
+		.from('fpc_listings')
+		.select(LISTING_FIELDS)
+		.eq('is_active', true)
+		.eq('is_featured', true)
+		.limit(12);
 
-    // let cities = citiesResponse.data;
-    // console.log('server getCities', data);
+	if (error) console.error('getFeatured', error.message);
+	return shuffle((data ?? []).map(withImage));
+}
 
-    return data;
-};
+/** Sponsors rotate on every request so each paid listing gets fair exposure. */
+function shuffle(list) {
+	const a = [...list];
+	for (let i = a.length - 1; i > 0; i--) {
+		const j = Math.floor(Math.random() * (i + 1));
+		[a[i], a[j]] = [a[j], a[i]];
+	}
+	return a;
+}
 
-async function getListings () {
-    let { data } = await supabase.from("fpc_listings").select(`
-        id,
-        name,
-        types,
-        address_1,
-        address_2,
-        city,
-        zip,
-        website,
-        email_1,
-        email_2,
-        phone_1,
-        phone_2,
-        is_active,
-        is_featured,
-        review_count,
-        rating_ave,
-        area_service,
-        image_path
-    `)
-    .eq('is_active', true)
-    // .eq('is_featured', false)
-    .order('name');
-    // .or(`city.is.null, city.eq.${city.id.toString()}`)
-    // console.log('server getListings', data);
 
-    data.forEach(d => d.image_url = `${PUBLIC_SUPABASE_URL}/storage/v1/object/public/fpc_listings/${d.image_path}`)
-    return data;
-};
+async function getRecentReviews() {
+	const { data, error } = await supabase
+		.from('fpc_reviews')
+		.select(
+			'id, review_text, author_title, review_timestamp, fpc_listings!inner(id, name, city, is_active, rating_ave, review_count)'
+		)
+		.eq('fpc_listings.is_active', true)
+		.not('review_text', 'is', null)
+		.order('review_timestamp', { ascending: false, nullsFirst: false })
+		.limit(12);
 
-async function getProducts () {
-    let { data } = await supabase.from("fpc_products").select(`
-        id,
-        name,
-        description,
-        image_path,
-        link
-    `);
-    // console.log('server getProducts data', data);
-
-    return data;
-};
+	if (error) console.error('getRecentReviews', error.message);
+	return (data ?? [])
+		.filter((r) => r.review_text?.trim() && r.fpc_listings)
+		.slice(0, 6)
+		.map((r) => ({
+			id: r.id,
+			text: r.review_text.trim(),
+			author: r.author_title,
+			date: r.review_timestamp,
+			listing: {
+				id: r.fpc_listings.id,
+				name: r.fpc_listings.name,
+				city: r.fpc_listings.city,
+				rating: r.fpc_listings.rating_ave,
+				reviewCount: r.fpc_listings.review_count
+			}
+		}));
+}
 
 /** @type {import('./$types').PageServerLoad} */
-export async function load({ params, url }) {
-    let slug = params.slug;
-
-    // let citiesResponse = await supabase.from("fpc_cities").select(`
-    //     id,
-    //     name,
-    //     fpc_countries(id, name)
-    // `)
-    // .eq('country', '1')
-    // .order('name');
-
-    // let cities = citiesResponse.data;
-    // console.log('server cities', cities);
-    let cities = await getCities();
-    // let city = allCities.find(d => d.name.toLowerCase().replaceAll(' ', '+') === slug);
-    // console.log('city', city);
-    // console.log('cities', cities);
-
-    let listings = await getListings();
-    // console.log('listings', listings);
-    let products = await getProducts();
-    // console.log('products', products);
-
-    return {
-        cities,
-        featured: listings.filter(d => d.is_featured === true),
-        // city: city || { name: slug },
-        // featured: listings.filter(d => d.is_featured === true).map(d => {
-        //     return {
-        //         ...d,
-        //         city: cities.find(c => !!c.id === true && c.id.toString() === d.city)
-        //     };
-        // }),
-        products: products.slice(0, 4)
-        // results: listingsResponse.data.filter(d => d.is_featured === false)
-    };
+export async function load() {
+	const [featured, reviews] = await Promise.all([getFeatured(), getRecentReviews()]);
+	return { featured: featured.slice(0, 4), reviews };
 }

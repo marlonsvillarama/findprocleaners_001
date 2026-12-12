@@ -1,241 +1,202 @@
 <script>
-    import * as Dialog from '$lib/components/ui/dialog/index';
-    import * as Field from '$lib/components/ui/field/index';
-    import * as Select from '$lib/components/ui/select/index';
-    import Button from '$lib/components/ui/button/button.svelte';
-    import Input from '$lib/components/ui/input/input.svelte';
-    import Label from '$lib/components/ui/label/label.svelte';
-    import Spinner from '$lib/components/ui/spinner/spinner.svelte';
-    import Textarea from '$lib/components/ui/textarea/textarea.svelte';
+	import CircleCheck from '@lucide/svelte/icons/circle-check';
+	import SelectField from '$lib/components/search/select-field.svelte';
+	import Spinner from '$lib/components/ui/spinner/spinner.svelte';
+	import { cn } from '$lib/utils.js';
 
-    const API_URL = 'https://hfy2qvtl1c.execute-api.ap-southeast-2.amazonaws.com/default/fpc_inquiries';
+	const API_URL =
+		'https://hfy2qvtl1c.execute-api.ap-southeast-2.amazonaws.com/default/fpc_inquiries';
 
-    let {
-        isButton = false,
-        isFooter = false
-    } = $props();
-    
-    let triggerClass = isButton === true ?
-        'px-4 py-2 border-1 border-green-700 rounded-sm text-green-700 text-xs hover:bg-green-700 hover:text-white duration-[100ms] ease-in-out shadow-md' :
-        (isFooter === true ?
-            'text-gray-200 hover:text-white hover:border-white pb-[2px] border-b-2 border-transparent' :
-            'font-normal text-green-700 hover:text-green-900 hover:border-green-900 pb-[2px] border-b-2 border-transparent');
+	/** @type {{ presetType?: 'advertise' | 'request' | 'feedback', showTypeSelect?: boolean }} */
+	let { presetType = 'feedback', showTypeSelect = true } = $props();
 
-    let contactData = $state({
-        name: '',
-        email: '',
-        city: 'N/A',
-        cleaner: 'N/A',
-        type: 'feedback',
-        message: ''
-    });
+	const inquiryTypes = [
+		{ value: 'advertise', text: 'List my cleaning business' },
+		{ value: 'request', text: 'Request cleaners for my area' },
+		{ value: 'feedback', text: 'Send feedback or a question' }
+	];
 
-    let contactErrors = $state({});
-    let isOpen = $state(false);
-    let isSubmitting = $state(false);
-    let isSubmitted = $state(false);
+	// svelte-ignore state_referenced_locally
+	let form = $state({ name: '', email: '', type: presetType, cleaner: '', city: '', message: '' });
+	let errors = $state({});
+	let status = $state('idle'); // idle | submitting | sent | failed
 
-    let inquiryTypes = [
-        { value: 'advertise', text: 'Advertise a cleaner' },
-        { value: 'request', text: 'Request listings for your city' },
-        { value: 'feedback', text: 'Submit your feedback' },
-    ];
-    const triggerContent = $derived(
-        inquiryTypes.find(t => t.value === contactData.type)?.text ?? 'Choose your inquiry type'
-    );
+	const MAX = 500;
+	const charactersLeft = $derived(MAX - form.message.length);
+	const needsBusiness = $derived(form.type === 'advertise');
+	const needsCity = $derived(form.type === 'advertise' || form.type === 'request');
 
-    const hasError = (id) => {
-        switch (id) {
-            case 'email': {
-                contactErrors.email = validateEmail() === false;
-                break;
-            }
-            default: {
-                contactErrors[id] = !!contactData[id] === false;
-            }
-        }
+	const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-        return contactErrors[id];
-    };
+	function validate(field) {
+		const v = String(form[field] ?? '').trim();
+		let msg = '';
+		if (field === 'name' && !v) msg = 'Please enter your name.';
+		if (field === 'email' && !EMAIL.test(v)) msg = 'Please enter a valid email address, e.g. name@example.co.nz.';
+		if (field === 'cleaner' && needsBusiness && !v) msg = 'Please enter your business name.';
+		if (field === 'city' && needsCity && !v)
+			msg = needsBusiness ? 'Please tell us where your business is based.' : 'Please enter your town or city.';
+		if (field === 'message' && !v) msg = 'Please enter a message.';
+		errors[field] = msg;
+		return !msg;
+	}
 
-    const resetContactData = () => {
-        contactData = {
-            name: '',
-            email: '',
-            city: 'N/A',
-            cleaner: 'N/A',
-            type: 'feedback',
-            message: ''
-        };
-        contactErrors = {};
-    };
+	async function submit(e) {
+		e.preventDefault();
+		const fields = ['name', 'email', 'cleaner', 'city', 'message'];
+		const results = fields.map(validate);
+		if (results.includes(false)) {
+			const first = fields.find((f) => errors[f]);
+			document.getElementById(`cf-${first}`)?.focus();
+			return;
+		}
 
-    const submitForm = async () => {
-        let isValid = true;
+		status = 'submitting';
+		try {
+			const res = await fetch(API_URL, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					name: form.name.trim(),
+					email: form.email.trim(),
+					type: form.type,
+					cleaner: needsBusiness ? form.cleaner.trim() : 'N/A',
+					city: needsCity ? form.city.trim() : 'N/A',
+					message: form.message.trim(),
+					ts: Date.now().toString()
+				})
+			});
+			if (!res.ok) throw new Error(`HTTP ${res.status}`);
+			status = 'sent';
+		} catch (err) {
+			console.error('contact form', err);
+			status = 'failed';
+		}
+	}
 
-        Object.keys(contactData).forEach(k => {
-            if (hasError(k) === true) {
-                isValid = false;
-            }
-        });
-
-        if (isValid === false) {
-            return;
-        }
-
-        isSubmitting = true;
-        let jsonResponse = await fetch(API_URL, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-                ...contactData,
-                ts: (new Date()).getTime().toString()
-            })
-        });
-        jsonResponse = await jsonResponse.json();
-
-        isSubmitting = false;
-        isSubmitted = true;
-        success = jsonResponse.ok;
-        setTimeout(() => {
-            resetContactData();
-            isOpen = false;
-            setTimeout(() => isSubmitted = false, 1000)
-        }, 2000);
-    };
-
-    const validateCity = () => {
-        return contactData.type === 'request' ? !!contactData.city : true;
-    };
-
-    const validateEmail = () => {
-        const emailRegex = /^(([^<>()[\]\\.,;:\s@\"]+(\.[^<>()[\]\\.,;:\s@\"]+)*)|(\".+\"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/;
-        const email = contactData['email'] || '';
-
-        return emailRegex.test(email) === true;
-    };
-
-    const setTypeDefaults = () => {
-        contactData.city = [ 'advertise', 'request' ].indexOf(contactData.type) >= 0 ? '' : 'N/A';
-        contactData.cleaner = [ 'advertise' ].indexOf(contactData.type) >= 0 ? '' : 'N/A';
-    };
-
-    let charactersLeft = $derived(500 - contactData.message.length);
+	const input =
+		'w-full rounded-lg border border-input bg-white px-3.5 text-base text-charcoal focus:border-teal focus:ring-3 focus:ring-teal/20 focus:outline-none aria-invalid:border-destructive';
+	const labelClass = 'mb-1.5 block font-semibold text-navy';
 </script>
 
-<Dialog.Root bind:open={isOpen}>
-    <Dialog.Trigger class="cursor-pointer text-xs text-left md:text-sm font-light {triggerClass}">Contact Us</Dialog.Trigger>
-    <Dialog.Content class="bg-white pb-12">
-        <Dialog.Header>
-            <Dialog.Title>
-                <h1 class="flex gap-4 items-center justify-center font-semibold text-xl">Contact Us</h1>
-            </Dialog.Title>
-        </Dialog.Header>
-        {#if isSubmitted === true}
-            <div class="py-1">
-                <h1 class="text-xl text-green-700 font-semibold">Thank you for your inquiry!</h1>
-                <p class="pt-4 font-extralight text-sm">We will do our best to get back to you as quickly as we can.</p>
-            </div>
-        {:else}
-        <div class="grid gap-8 max-h-[500px] overflow-scroll p-2 pr-4">
-            <div class="grid gap-1">
-                <Label for="your_name" class="font-medium text-xs ml-[2px]">Yours Name</Label>
-                <Input id="your_name" name="your_name" bind:value={contactData.name}
-                    class="text-xs font-light"
-                    onblur={() => hasError('name')} />
-                {#if !!contactErrors['name'] === true}
-                    <Label class="ml-[2px] text-xs text-red-500 font-light">Please enter your name.</Label>
-                {/if}
-            </div>
-            <div class="grid gap-1">
-                <Label for="your_email" class="font-medium text-xs ml-[2px]">Your Email</Label>
-                <Input id="your_email" name="your_email" type="email" bind:value={contactData.email}
-                    class="text-xs font-light"
-                    onblur={() => hasError('email')} />
-                {#if !!contactErrors['email'] === true}
-                    <Label class="ml-[2px] text-xs text-red-500 font-light">Please enter a valid email address.</Label>
-                {/if}
-            </div>
-            <div class="grid gap-1">
-                <Label for="inquiry_type" class="medium text-xs ml-[2px]">Inquiry Type</Label>
-                <Select.Root type="single" name="inquiry_type" id="inquiry_type" bind:value={contactData.type} onValueChange={setTypeDefaults} onblur={() => hasError('type')}>
-                    <Select.Trigger class="text-xs font-light">
-                        {triggerContent}
-                    </Select.Trigger>
-                    <Select.Content>
-                        {#each inquiryTypes as t}
-                            <Select.Item
-                                class="text-xs font-light"
-                                value={t.value}
-                                label={t.text}
-                            >
-                                {t.text}
-                            </Select.Item>
-                        {/each}
-                    </Select.Content>
-                </Select.Root>
-                {#if !!contactErrors['type'] === true}
-                    <Label class="ml-[2px] text-xs text-red-500 font-light">Please select an inquiry type.</Label>
-                {/if}
-            </div>
+{#if status === 'sent'}
+	<div class="grid justify-items-start gap-3 rounded-xl border border-border bg-white p-6" role="status">
+		<CircleCheck class="size-10 text-verified" aria-hidden="true" />
+		<h2 class="text-2xl">Thanks, we've got your message</h2>
+		<p class="text-charcoal">We'll reply to {form.email} as soon as we can.</p>
+		<a href="/" class="link-teal mt-2">Back to the homepage</a>
+	</div>
+{:else}
+	<form onsubmit={submit} novalidate class="grid gap-5 rounded-xl border border-border bg-white p-6 sm:p-8">
+		{#if showTypeSelect}
+			<SelectField
+				id="cf-type"
+				label="What can we help with?"
+				options={inquiryTypes.map((t) => ({ value: t.value, label: t.text }))}
+				bind:value={form.type}
+			/>
+		{/if}
 
-            {#if contactData.type === 'advertise'}
-                <div class="grid gap-1">
-                    <Label for="cleaner_name" class="medium text-xs ml-[2px]">Business Name</Label>
-                    <Input id="cleaner_name" name="cleaner_name" bind:value={contactData.cleaner}
-                        class="text-xs font-light"
-                        onblur={() => hasError('cleaner')} />
-                    {#if contactErrors['cleaner'] === true}
-                        <Label class="ml-[2px] text-xs text-red-500 font-light">Please enter the cleaner's business name.</Label>
-                    {/if}
-                </div>
-            {/if}
+		<div class="grid gap-5 sm:grid-cols-2">
+			<div>
+				<label for="cf-name" class={labelClass}>Your name</label>
+				<input
+					id="cf-name"
+					autocomplete="name"
+					bind:value={form.name}
+					onblur={() => errors.name !== undefined && validate('name')}
+					aria-invalid={errors.name ? 'true' : undefined}
+					aria-describedby={errors.name ? 'cf-name-error' : undefined}
+					class={cn(input, 'h-12')}
+				/>
+				{#if errors.name}<p id="cf-name-error" class="mt-1.5 text-sm font-medium text-destructive">{errors.name}</p>{/if}
+			</div>
+			<div>
+				<label for="cf-email" class={labelClass}>Your email</label>
+				<input
+					id="cf-email"
+					type="email"
+					autocomplete="email"
+					bind:value={form.email}
+					onblur={() => errors.email !== undefined && validate('email')}
+					aria-invalid={errors.email ? 'true' : undefined}
+					aria-describedby={errors.email ? 'cf-email-error' : undefined}
+					class={cn(input, 'h-12')}
+				/>
+				{#if errors.email}<p id="cf-email-error" class="mt-1.5 text-sm font-medium text-destructive">{errors.email}</p>{/if}
+			</div>
+		</div>
 
-            {#if [ 'advertise', 'request' ].indexOf(contactData.type) >= 0}
-                <div class="grid gap-1">
-                    <Label for="your_city" class="medium text-xs ml-[2px]">
-                        {#if contactData.type === 'advertise'}
-                            Location
-                        {:else}
-                            Your city
-                        {/if}
-                    </Label>
-                    <Input id="your_city" name="your_city" bind:value={contactData.city}
-                        class="text-xs font-light"
-                        onblur={() => hasError('city')} />
-                    {#if contactErrors['city'] === true}
-                        <Label class="ml-[2px] text-xs text-red-500 font-light">
-                            {#if contactData.type === 'advertise'}
-                                Please enter the city where the business is located.
-                            {:else}
-                                Please enter your city.
-                            {/if}
-                        </Label>
-                    {/if}
-                </div>
-            {/if}
-            
-            <div class="grid gap-1">
-                <Label class="medium text-xs ml-[2px]">Your Message <span class="font-extralight">({charactersLeft} characters left)</span></Label>
-                <Textarea id="your_message" name="your_message" class="resize-none h-[100px] text-xs font-light" maxlength="500"
-                    bind:value={contactData.message} onblur={() => hasError('message')}></Textarea>
-                {#if contactErrors['message'] === true}
-                    <Label class="ml-[2px] text-xs text-red-500 font-light">Please enter your message.</Label>
-                {/if}
-            </div>
-        </div>
+		{#if needsBusiness || needsCity}
+			<div class="grid gap-5 sm:grid-cols-2">
+				{#if needsBusiness}
+					<div>
+						<label for="cf-cleaner" class={labelClass}>Business name</label>
+						<input
+							id="cf-cleaner"
+							autocomplete="organization"
+							bind:value={form.cleaner}
+							aria-invalid={errors.cleaner ? 'true' : undefined}
+							aria-describedby={errors.cleaner ? 'cf-cleaner-error' : undefined}
+							class={cn(input, 'h-12')}
+						/>
+						{#if errors.cleaner}<p id="cf-cleaner-error" class="mt-1.5 text-sm font-medium text-destructive">{errors.cleaner}</p>{/if}
+					</div>
+				{/if}
+				<div>
+					<label for="cf-city" class={labelClass}>{needsBusiness ? 'Where are you based?' : 'Your town or city'}</label>
+					<input
+						id="cf-city"
+						autocomplete="address-level2"
+						bind:value={form.city}
+						aria-invalid={errors.city ? 'true' : undefined}
+						aria-describedby={errors.city ? 'cf-city-error' : undefined}
+						class={cn(input, 'h-12')}
+					/>
+					{#if errors.city}<p id="cf-city-error" class="mt-1.5 text-sm font-medium text-destructive">{errors.city}</p>{/if}
+				</div>
+			</div>
+		{/if}
 
-        <Button class="bg-green-700 text-xs text-white cursor-pointer hover:bg-green-800 shadow-sm"
-            onclick={submitForm} disabled={isSubmitting}
-        >
-            {#if isSubmitting === true}
-                <Spinner /> Submitting inquiry...
-            {:else}
-                Submit
-            {/if}
-        </Button>
-        {/if}
-    </Dialog.Content>
-</Dialog.Root>
+		<div>
+			<label for="cf-message" class={labelClass}>
+				{needsBusiness ? 'Tell us about your services and the areas you cover' : 'Your message'}
+			</label>
+			<textarea
+				id="cf-message"
+				rows="5"
+				maxlength={MAX}
+				bind:value={form.message}
+				aria-invalid={errors.message ? 'true' : undefined}
+				aria-describedby="cf-message-count{errors.message ? ' cf-message-error' : ''}"
+				class={cn(input, 'resize-y py-3')}
+			></textarea>
+			<p id="cf-message-count" class="mt-1 text-sm text-slate">{charactersLeft} characters left</p>
+			{#if errors.message}<p id="cf-message-error" class="mt-1 text-sm font-medium text-destructive">{errors.message}</p>{/if}
+		</div>
+
+		<!-- NZ Privacy Act 2020: tell people why we collect their details. -->
+		<p class="text-sm text-slate">
+			We'll only use your details to respond to this enquiry. We won't share them or add you to a
+			mailing list. See our <a href="/privacy" class="link-teal">privacy policy</a>.
+		</p>
+
+		{#if status === 'failed'}
+			<p role="alert" class="rounded-lg bg-[#FEF2F2] p-3 font-medium text-destructive">
+				Sorry, your message didn't send. Please check your connection and try again.
+			</p>
+		{/if}
+
+		<button
+			type="submit"
+			disabled={status === 'submitting'}
+			class="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-teal px-6 text-lg font-semibold text-white transition-colors hover:bg-teal-dark disabled:opacity-70 sm:w-fit"
+		>
+			{#if status === 'submitting'}
+				<Spinner /> Sending…
+			{:else}
+				{needsBusiness ? 'Send my listing request' : 'Send message'}
+			{/if}
+		</button>
+	</form>
+{/if}
