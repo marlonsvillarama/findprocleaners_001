@@ -25,7 +25,6 @@
 		"@fontsource-variable/plus-jakarta-sans": "^5.3.1",
 		"@internationalized/date": "^3.10.0",
 		"@lucide/svelte": "^0.544.0",
-		"@sveltejs/adapter-auto": "^6.1.0",
 		"@sveltejs/adapter-vercel": "^6.3.5",
 		"@sveltejs/enhanced-img": "^1.0.1",
 		"@sveltejs/kit": "^2.43.2",
@@ -47,7 +46,6 @@
 	},
 	"dependencies": {
 		"@supabase/supabase-js": "^2.76.1",
-		"@tabler/icons-svelte": "^3.35.0",
-		"amplify-adapter": "^1.2.3"
+		"@tabler/icons-svelte": "^3.35.0"
 	}
 }
