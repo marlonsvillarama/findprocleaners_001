@@ -14,6 +14,11 @@
 	<ul>
 		<li>Details you give us through our contact forms: your name, email, town and message.</li>
 		<li>Anonymous usage data from Google Analytics, such as pages viewed and searches made.</li>
+		<li>
+			An anonymous record of how the site is used on each visit: pages viewed, searches and filters
+			chosen, which cleaners' profiles are opened and when a request is sent. It's linked to a random
+			visit ID that lasts until you close the tab, never to your name, email, phone number or IP address.
+		</li>
 	</ul>
 
 	<h2>Why we collect it</h2>

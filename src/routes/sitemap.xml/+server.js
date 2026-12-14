@@ -1,5 +1,5 @@
 import { site } from '$lib/content/nz.js';
-import { country, findPlace, placeForCity, placeHref } from '$lib/data/places.js';
+import { country, placeForListing, placeHref } from '$lib/data/places.js';
 import { listingOffers, services } from '$lib/data/services.js';
 import { searchable } from '$lib/server/search.js';
 import { listingHref } from '$lib/utils.js';
@@ -47,10 +47,10 @@ export async function GET() {
 	for (const listing of listings) {
 		urls.add(listingHref(listing));
 
-		const town = placeForCity(listing.city ?? '');
-		if (!town) unknownCities.add(listing.city);
+		const found = placeForListing(listing);
+		if (!found) unknownCities.add(listing.city);
 		const placesForListing = [country];
-		if (town) placesForListing.push(town, findPlace(town.region.slug));
+		if (found) placesForListing.push(found.place, found.region);
 		const offered = services.filter((s) => listingOffers(listing.types, s));
 		for (const place of placesForListing) {
 			urls.add(placeHref(place));

@@ -8,7 +8,7 @@ export const placeBlurbs = {
 
 	// Regions
 	northland: 'Northland stretches from Wellsford to Cape Reinga, with Whangārei its main city and the Bay of Islands its best-known coast.',
-	auckland: 'Auckland is New Zealand’s largest city, spread across the isthmus from the North Shore and Waitākere to Manukau and Franklin.',
+	auckland: 'Auckland is New Zealand’s largest city, spread across the isthmus from the North Shore to West, East and South Auckland.',
 	waikato: 'The Waikato takes in Hamilton, the farming towns of the Waikato River valley, the Coromandel and Lake Taupō.',
 	'bay-of-plenty': 'The Bay of Plenty runs from Waihī Beach to Ōpōtiki, taking in Tauranga, Mount Maunganui, Rotorua and Whakatāne.',
 	gisborne: 'Tairāwhiti Gisborne, on the East Coast, is the first city in the world to see the sun each day.',
@@ -31,13 +31,11 @@ export const placeBlurbs = {
 	dargaville: 'Dargaville sits on the Northern Wairoa River on Northland’s Kaipara coast, the centre of the country’s kūmara growing.',
 
 	// Auckland
-	'north-shore': 'The North Shore covers Auckland’s suburbs north of the Harbour Bridge, from Devonport and Takapuna to Albany.',
-	manukau: 'Manukau takes in South Auckland’s suburbs around the Manukau city centre, from Ōtara and Papatoetoe to Manurewa and Botany.',
-	waitakere: 'Waitākere covers West Auckland, from Henderson and New Lynn out to the Waitākere Ranges and west coast beaches.',
-	pukekohe: 'Pukekohe is the main town of Franklin at Auckland’s southern edge, surrounded by market gardens.',
-	orewa: 'Orewa is a beach town on the Hibiscus Coast, north of Auckland, known for its long sandy beach.',
-	warkworth: 'Warkworth sits on the Mahurangi River north of Auckland, the gateway to Matakana and its beaches.',
-	waiuku: 'Waiuku is a rural service town at the southern end of the Manukau Harbour, in Auckland’s Franklin area.',
+	'central-auckland': 'Central Auckland covers the city centre and the inner suburbs around it, from Ponsonby and Parnell to Mount Eden, Remuera and Onehunga, plus Waiheke Island.',
+	'north-shore': 'The North Shore covers Auckland’s suburbs north of the Harbour Bridge, from Devonport and Takapuna to Albany, and up the coast to Orewa and Whangaparāoa.',
+	'west-auckland': 'West Auckland runs from New Lynn and Henderson out to the Waitākere Ranges, the west coast beaches and Kumeū.',
+	'east-auckland': 'East Auckland takes in the eastern suburbs from Howick and Pakuranga to Botany and Beachlands.',
+	'south-auckland': 'South Auckland covers Manukau and its suburbs, from Ōtara and Papatoetoe to Manurewa and Papakura, and south to Pukekohe.',
 
 	// Waikato
 	hamilton: 'Hamilton sits on the Waikato River and is the Waikato’s main city.',

@@ -53,6 +53,8 @@ House cleaning, end-of-tenancy cleaning, commercial and office, carpet cleaning 
 - **Inbound sign-ups** through List your business.
 - **Referrals** from cleaners already listed ("Know a good carpet cleaner in your area?").
 
+**Discovery pipeline:** [scripts/discovery/](scripts/discovery/README.md) finds candidate businesses for the seed cities from two sources: a licensed search API, then the details each business publishes on its own website (respecting robots.txt); and the official NZBN register, which also finds businesses with no website. It works in batches of 100, and each batch is checked by hand before the next is fetched. Results are saved as unpublished drafts, and the outreach team works through them in the §3.4 process. It never scrapes Google and never copies descriptions, photos or reviews.
+
 ### 3.2 Sources we don't use
 - Copying data from Google Maps, Google Places or any other map or directory.
 - Importing reviews or star ratings from other platforms.

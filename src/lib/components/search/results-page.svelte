@@ -13,10 +13,28 @@
 	import { regions } from '$lib/data/regions.js';
 	import { services } from '$lib/data/services.js';
 	import { listingHref } from '$lib/utils.js';
+	import { afterNavigate } from '$app/navigation';
+	import { track } from '$lib/track.js';
 
 	let { data } = $props();
 
 	let searchOpen = $state(false);
+
+	// Activity: the search as the visitor set it (place, service, filters, sort, page).
+	afterNavigate(() =>
+		track('search', {
+			place: data.place.slug,
+			service: data.service?.slug,
+			filters: {
+				types: data.activeTypes ?? [],
+				sort: data.sort,
+				page: data.page,
+				results: data.total,
+				...(data.near ? { near: data.near.slug } : {}),
+				...(data.postcode ? { postcode: data.postcode } : {})
+			}
+		})
+	);
 
 	const placeLabel = $derived(data.place.name);
 	const serviceLabel = $derived(data.service?.label ?? '');
@@ -28,6 +46,10 @@
 		`${data.total} ${data.total === 1 ? 'cleaner' : 'cleaners'} ${near} ${placeLabel}`
 	);
 	const filtered = $derived(data.filtered);
+	// Where the visitor said they are (from the home search): a town in this region, or a postcode.
+	const whereText = $derived(
+		data.near ? `Nearest to ${data.near.name} first` : data.postcode ? `For postcode ${data.postcode}` : ''
+	);
 	const rangeText = $derived.by(() => {
 		if (data.pageCount <= 1) return '';
 		const first = (data.page - 1) * data.pageSize + 1;
@@ -61,8 +83,8 @@
 		} ${data.place.kind === 'country' ? 'across' : 'in'} ${placeLabel}. See services, areas covered and reviews, then contact them directly.`
 	);
 
-	// Only the unfiltered first page of a place with results is indexed.
-	const noindex = $derived(data.total === 0 || filtered || data.page > 1);
+	// Only the unfiltered first page of a place with results is indexed (not "near" or postcode views).
+	const noindex = $derived(data.total === 0 || filtered || data.page > 1 || Boolean(data.near || data.postcode));
 	const canonical = $derived(data.page > 1 ? `${pageUrl}?page=${data.page}` : pageUrl);
 
 	const jsonLd = $derived([
@@ -92,6 +114,8 @@
 			: [])
 	]);
 
+	/** Service links on a "near" view keep the town, so the order holds. */
+	const withNear = (href) => (data.near ? `${href}?near=${data.near.slug}` : href);
 	const otherServices = $derived(data.serviceCounts.filter((s) => s.path !== data.service?.path));
 	const linkClass =
 		'inline-flex min-h-9 items-center text-charcoal underline-offset-3 hover:text-teal hover:underline';
@@ -170,15 +194,16 @@
 			<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
 				<p id="results-count" class="text-lg font-bold text-navy" aria-live="polite">
 					{countText}
+					{#if whereText}<span class="block text-[0.95rem] font-normal text-slate">{whereText}</span>{/if}
 					{#if rangeText}<span class="block text-[0.95rem] font-normal text-slate">{rangeText}</span>{/if}
 				</p>
 				<SearchSort {data} action={pageUrl} />
 			</div>
 
 			{#if data.results.length}
-				<ul class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-white">
-					{#each data.results as listing (listing.id)}
-						<li><ProviderCard {listing} headingLevel={2} /></li>
+				<ul class="grid gap-4">
+					{#each data.results as listing, i (listing.id)}
+						<li><ProviderCard {listing} headingLevel={2} source="results" position={(data.page - 1) * data.pageSize + i + 1} /></li>
 					{/each}
 				</ul>
 				<SearchPaginator {data} />
@@ -217,9 +242,9 @@
 					{#if data.nearby.listings.length}
 						<section aria-labelledby="nearby-heading" class="grid gap-4">
 							<h2 id="nearby-heading" class="text-2xl">Cleaners nearby</h2>
-							<ul class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-white">
-								{#each data.nearby.listings as listing (listing.id)}
-									<li><ProviderCard {listing} /></li>
+							<ul class="grid gap-4">
+								{#each data.nearby.listings as listing, i (listing.id)}
+									<li><ProviderCard {listing} source="nearby" position={i + 1} /></li>
 								{/each}
 							</ul>
 						</section>
@@ -242,7 +267,7 @@
 				<ul class="grid gap-x-8 sm:grid-cols-2">
 					{#each otherServices as s (s.path)}
 						<li>
-							<a href={placeHref(data.place.slug, s)} class={linkClass}>
+							<a href={withNear(placeHref(data.place.slug, s))} class={linkClass}>
 								{s.label}<span class="ml-1.5 text-slate">({s.count})</span>
 							</a>
 						</li>

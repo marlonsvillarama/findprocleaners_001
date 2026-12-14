@@ -17,9 +17,9 @@
 			<ul
 				class="relative -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-x-6 sm:gap-y-10 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-4"
 			>
-				{#each listings as listing (listing.id)}
+				{#each listings as listing, i (listing.id)}
 					<li class="w-[78%] shrink-0 snap-start sm:w-auto">
-						<ProviderCard {listing} layout="tile" />
+						<ProviderCard {listing} layout="tile" source="featured" position={i + 1} />
 					</li>
 				{/each}
 				<!-- Unsold places advertise themselves on larger screens; phones skip the filler. -->

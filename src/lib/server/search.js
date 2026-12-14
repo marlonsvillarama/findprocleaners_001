@@ -2,7 +2,10 @@ import { error, redirect } from '@sveltejs/kit';
 import { supabase } from '$lib/supabaseClient';
 import { LISTING_FIELDS, REVIEW_FIELDS, applyFilters, withImage } from '$lib/server/listings.js';
 import { findServiceByPath, findService, services } from '$lib/data/services.js';
-import { nearbyPlaces, placeHref, resolvePlace } from '$lib/data/places.js';
+import { nearbyPlaces, placeHref, placeSlug, resolvePlace } from '$lib/data/places.js';
+import { sortNearest, townInRegion } from '$lib/data/nearest.js';
+import { cleanPostcode, regionSlugForPostcode } from '$lib/data/nz-postcodes.js';
+import { addSampleReviews, resortSample } from '$lib/server/sample-reviews.js';
 
 const PAGE_SIZE = 20;
 
@@ -13,23 +16,23 @@ const SORTS = {
 	name: { column: 'name', ascending: true }
 };
 
-/** Legacy `?sort=rating_ave&order=desc` URLs map onto the new keys. */
-function readSort(url) {
+/** Legacy `?sort=rating_ave&order=desc` URLs map onto the new keys. `nearest` needs a town (`?near=`). */
+function readSort(url, near = null) {
 	const sort = (url.searchParams.get('sort') || '').toLowerCase();
 	if (sort in SORTS) return sort;
+	if (sort === 'nearest' && near) return sort;
 	if (sort === 'rating_ave') return 'rating';
 	if (sort === 'review_count') return 'reviews';
 	return '';
 }
 
-/** Listings that appear in search: active, with a website and at least one review. */
+/**
+ * Listings that appear in search and the sitemap: every active listing.
+ * (Listings are added by hand and switched on once the business has sent its
+ * details, so a new one has no reviews yet and may have no website.)
+ */
 export function searchable(columns, options) {
-	return supabase
-		.from('fpc_listings')
-		.select(columns, options)
-		.eq('is_active', true)
-		.not('website', 'is', null)
-		.gt('review_count', 0);
+	return supabase.from('fpc_listings').select(columns, options).eq('is_active', true);
 }
 
 /** `?types=a,b` (legacy links) and `?types=a&types=b` (filter form). */
@@ -45,6 +48,18 @@ function readTypes(url) {
 	];
 }
 
+/** `?near=<town-slug>` on a region page: that town of the region, or null (anything else is ignored). */
+function readNear(url, place) {
+	if (place.kind !== 'region') return null;
+	return townInRegion(place.region, (url.searchParams.get('near') || '').toLowerCase(), placeSlug);
+}
+
+/** `?postcode=NNNN` on a region page, kept only when the postcode belongs to that region. */
+function readPostcode(url, place) {
+	const code = cleanPostcode(url.searchParams.get('postcode') ?? '');
+	return place.kind === 'region' && code && regionSlugForPostcode(code) === place.slug ? code : '';
+}
+
 /**
  * Canonical URL for a place (+ service), keeping the query params that still
  * mean something (sort, types, page). Used for redirects from loose slugs and
@@ -52,7 +67,12 @@ function readTypes(url) {
  */
 export function canonicalHref(place, service, url) {
 	const next = new URLSearchParams();
-	const sort = readSort(url);
+	// near and postcode are checked against the place when the page loads.
+	for (const key of ['near', 'postcode']) {
+		const v = url.searchParams.get(key);
+		if (v && place.kind === 'region') next.set(key, v);
+	}
+	const sort = readSort(url, next.has('near'));
 	if (sort && sort !== 'rating') next.set('sort', sort);
 	for (const t of readTypes(url)) next.append('types', t);
 	const page = url.searchParams.get('page');
@@ -61,7 +81,30 @@ export function canonicalHref(place, service, url) {
 	return `${placeHref(place, service)}${qs ? `?${qs}` : ''}`;
 }
 
-async function getResults({ names, types, sort, page }) {
+/**
+ * "Nearest to <town>": rank the place's matching listings in JS (see nearest.js),
+ * then load the full rows for this page in that order.
+ */
+async function getNearestResults({ names, types, page, near }) {
+	const { data: light, error: lightError } = await applyFilters(
+		searchable('id, name, city, areas_served, is_featured, rating_ave'),
+		{ places: names, types }
+	).limit(1000);
+	if (lightError) console.error('nearest', lightError.message);
+	const ranked = sortNearest(light ?? [], near);
+	const from = PAGE_SIZE * (page - 1);
+	const ids = ranked.slice(from, from + PAGE_SIZE).map((l) => l.id);
+	if (!ids.length) return { total: ranked.length, results: [] };
+
+	const { data, error: err } = await searchable(`${LISTING_FIELDS}, description, ${REVIEW_FIELDS}`).in('id', ids);
+	if (err) console.error('nearest rows', err.message);
+	const byId = new Map((data ?? []).map((l) => [l.id, l]));
+	const results = ids.map((id) => byId.get(id)).filter(Boolean).map((l) => addSampleReviews(withImage(l)));
+	return { total: ranked.length, results };
+}
+
+async function getResults({ names, types, sort, page, near }) {
+	if (sort === 'nearest') return getNearestResults({ names, types, page, near });
 	const { count, error: countError } = await applyFilters(
 		searchable('id', { count: 'exact', head: true }),
 		{ places: names, types }
@@ -72,7 +115,7 @@ async function getResults({ names, types, sort, page }) {
 	const from = PAGE_SIZE * (page - 1);
 	const { column, ascending } = SORTS[sort];
 
-	const { data, error: err } = await applyFilters(searchable(`${LISTING_FIELDS}, ${REVIEW_FIELDS}`), {
+	const { data, error: err } = await applyFilters(searchable(`${LISTING_FIELDS}, description, ${REVIEW_FIELDS}`), {
 		places: names,
 		types
 	})
@@ -82,7 +125,8 @@ async function getResults({ names, types, sort, page }) {
 		.range(from, from + PAGE_SIZE - 1);
 	if (err) console.error('search results', err.message);
 
-	return { total, results: (data ?? []).map(withImage) };
+	// Dev only: sample reviews to look at (src/lib/server/sample-reviews.js).
+	return { total, results: resortSample((data ?? []).map((l) => addSampleReviews(withImage(l))), sort) };
 }
 
 /** How many listings in this place offer each service (for the service links). */
@@ -102,14 +146,14 @@ async function getServiceCounts(names) {
 
 async function getNearbyListings(towns, types) {
 	if (!towns.length) return [];
-	const { data, error: err } = await applyFilters(searchable(`${LISTING_FIELDS}, ${REVIEW_FIELDS}`), {
+	const { data, error: err } = await applyFilters(searchable(`${LISTING_FIELDS}, description, ${REVIEW_FIELDS}`), {
 		places: towns.flatMap((t) => t.names),
 		types
 	})
 		.order('rating_ave', { ascending: false, nullsFirst: false })
 		.limit(6);
 	if (err) console.error('nearby', err.message);
-	return (data ?? []).map(withImage);
+	return resortSample((data ?? []).map((l) => addSampleReviews(withImage(l))), 'rating');
 }
 
 /**
@@ -133,13 +177,16 @@ export async function loadResults({ params, url }) {
 	}
 
 	const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
-	const sort = readSort(url) || 'rating';
+	const near = readNear(url, place);
+	const postcode = readPostcode(url, place);
+	// With a town to be near, nearest first is the default.
+	const sort = readSort(url, near) || (near ? 'nearest' : 'rating');
 	const filterTypes = readTypes(url);
 	// Filter checkboxes narrow the results; otherwise the page's service decides.
 	const types = filterTypes.length ? filterTypes : (service?.types ?? []);
 
 	const [{ total, results }, serviceCounts] = await Promise.all([
-		getResults({ names: place.names, types, sort, page }),
+		getResults({ names: place.names, types, sort, page, near }),
 		getServiceCounts(place.names)
 	]);
 	const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -166,6 +213,8 @@ export async function loadResults({ params, url }) {
 		activeTypes: types,
 		filtered: filterTypes.length > 0,
 		sort,
+		near: near ? { name: near.name, slug: placeSlug(near.name) } : null,
+		postcode,
 		page,
 		pageCount,
 		pageSize: PAGE_SIZE,

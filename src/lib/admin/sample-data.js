@@ -10,6 +10,7 @@ import { regions } from '$lib/data/regions.js';
 import { services } from '$lib/data/services.js';
 import { overallRating } from '$lib/data/reviews.js';
 import { nameSlug } from '$lib/utils.js';
+import { TYPE_WORDS } from '$lib/data/services-data.js';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -105,17 +106,7 @@ const NAME_END = {
 	'post-construction': ['Builders Cleans', 'Construction Cleaning']
 };
 /** The `types` words the public site parses, per service. */
-export const TYPE_WORDS = {
-	house: 'house cleaning service',
-	'end-of-tenancy': 'house cleaning service',
-	commercial: 'commercial cleaning service, establishment',
-	carpet: 'carpet cleaning service',
-	window: 'window cleaning service',
-	'deep-clean': 'house cleaning service',
-	upholstery: 'upholstery cleaning service',
-	pressure: 'pressure washing service',
-	'post-construction': 'commercial cleaning service'
-};
+export { TYPE_WORDS };
 const BLURBS = [
 	'Locally owned and operated, with a small team who turn up when we say we will.',
 	'Fully insured, police-vetted staff and eco-friendly products as standard.',
@@ -268,6 +259,18 @@ const JOBS = {
 	'post-construction': [
 		['Builders clean for a new townhouse', 'New two-level townhouse ready for handover. Need windows, floors, cupboards and bathrooms cleaned.'],
 		['Clean after an office fit-out', 'Fit-out finishing next Wednesday. About 200 square metres, lots of dust and some paint spots on glass.']
+	],
+	vehicle: [
+		['Interior detail for a family SUV', 'Seats, carpets and boot need a proper clean after a camping trip. Sand and a juice spill in the back.'],
+		['Wash and polish before selling the car', 'Small hatchback going on the market next week. Inside and out, plus a cut and polish if you do it.']
+	],
+	'pest-control': [
+		['Ant treatment for kitchen and deck', 'Ants coming in along the kitchen bench and around the deck. Pets in the house, so need to know it is safe.'],
+		['Rodent check for a rental', 'Tenant has heard scratching in the ceiling. Need an inspection and baiting at a 3-bedroom house.']
+	],
+	garden: [
+		['Fortnightly lawn mowing, front and back', 'Flat section with a front and back lawn. Clippings taken away please. Gate code given on booking.'],
+		['Tidy an overgrown garden before selling', 'Hedges need trimming, beds weeded and a green waste trailer load taken away before photos next week.']
 	]
 };
 const INTROS = ['', '', 'Hi there,', 'Kia ora,', 'Hello, we found you through the site.', 'Hi, a friend recommended you.'];

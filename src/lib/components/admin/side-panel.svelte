@@ -5,45 +5,66 @@
 	 * the list (a drawer, then a full sheet), so it becomes a modal dialog:
 	 * everything behind it is inert and the page stops scrolling.
 	 * Escape closes it; the parent returns focus to the row that opened it.
+	 *
+	 * With `drawer`, it is an overlay drawer at every width instead: fixed to
+	 * the right edge, modal over a scrim (click it to close), sliding in and
+	 * out (drawer-motion.js). The page is released as soon as it starts to
+	 * leave, and `onclosing` fires then, so focus can go back at once.
 	 */
 	import X from '@lucide/svelte/icons/x';
 	import { onMount } from 'svelte';
 	import { cn } from '$lib/utils.js';
+	import { scrim, slide } from './drawer-motion.js';
 
-	let { title, subtitle = '', onclose, header, children, footer, label = 'Details', class: className = '' } = $props();
+	let { title, subtitle = '', onclose, onclosing, header, children, footer, label = 'Details', drawer = false, class: className = '' } = $props();
 
 	const headingId = `panel-${Math.random().toString(36).slice(2, 8)}`;
 	let heading;
 	let panel;
-	let modal = $state(false);
+	let modal = $state(drawer);
 
 	onMount(() => {
 		const wide = matchMedia('(min-width: 1280px)');
-		const update = () => (modal = !wide.matches);
+		const update = () => (modal = drawer || !wide.matches);
 		update();
 		wide.addEventListener('change', update);
 		heading?.focus({ preventScroll: true });
 		return () => wide.removeEventListener('change', update);
 	});
 
-	// Modal: make every element outside the panel inert (the toast region stays live).
-	$effect(() => {
-		if (!modal || !panel) return;
+	// Modal: make every element outside the panel inert (the toast region and the scrim stay live).
+	let held = null;
+	function hold() {
+		if (held || !modal || !panel) return;
 		const made = [];
 		for (let node = panel; node && node !== document.body; node = node.parentElement) {
 			for (const sib of node.parentElement?.children ?? []) {
-				if (sib === node || sib.inert || sib.hasAttribute('data-live-region') || sib.tagName === 'SCRIPT') continue;
+				if (sib === node || sib.inert || sib.hasAttribute('data-live-region') || sib.hasAttribute('data-scrim') || sib.tagName === 'SCRIPT') continue;
 				sib.inert = true;
 				made.push(sib);
 			}
 		}
-		const overflow = document.body.style.overflow;
+		held = { made, overflow: document.body.style.overflow };
 		document.body.style.overflow = 'hidden';
-		return () => {
-			for (const el of made) el.inert = false;
-			document.body.style.overflow = overflow;
-		};
+	}
+	function release() {
+		if (!held) return;
+		for (const el of held.made) el.inert = false;
+		document.body.style.overflow = held.overflow;
+		held = null;
+	}
+	$effect(() => {
+		if (!modal || !panel) return;
+		hold();
+		return release;
 	});
+
+	/** The drawer has started to leave: give the page back now, not after the exit.
+	    Reopened mid-way, it reverses and onintrostart holds the page again. */
+	function leaving() {
+		release();
+		onclosing?.();
+	}
 
 	function onkeydown(e) {
 		if (e.key === 'Escape' && !e.defaultPrevented) {
@@ -53,6 +74,10 @@
 	}
 </script>
 
+{#if drawer && modal}
+	<!-- Scrim: a pointer target only; Escape and the close button cover keyboards. -->
+	<div data-scrim transition:scrim|global class="fixed inset-0 z-40 bg-navy/30" aria-hidden="true" onclick={onclose}></div>
+{/if}
 <!-- Escape inside the panel closes it, wherever focus is (text fields included). -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
@@ -63,12 +88,20 @@
 	aria-labelledby={modal ? headingId : undefined}
 	data-panel
 	{onkeydown}
+	transition:slide|global={{ enabled: drawer }}
+	onoutrostart={drawer ? leaving : undefined}
+	onintrostart={drawer ? hold : undefined}
 	class={cn(
-		// Phones and tablets: a full-screen sheet. 1024–1279: a drawer over the list.
-		// 1280 and up: a column beside the list, which stays fully usable.
-		'fixed inset-0 z-50 flex flex-col bg-white',
-		'lg:inset-auto lg:top-16 lg:right-0 lg:bottom-0 lg:z-30 lg:w-[30rem] lg:border-l lg:border-border lg:shadow-[-8px_0_28px_rgb(27_42_65/0.10)]',
-		'xl:sticky xl:right-auto xl:bottom-auto xl:z-auto xl:h-[calc(100dvh-4rem)] xl:w-auto xl:shadow-none',
+		drawer
+			? // Every width: an overlay drawer from the right edge, over a scrim.
+				'fixed inset-y-0 right-0 z-50 flex w-[min(26rem,calc(100vw-3rem))] flex-col border-l border-border bg-white shadow-[-8px_0_28px_rgb(27_42_65/0.10)]'
+			: [
+					// Phones and tablets: a full-screen sheet. 1024–1279: a drawer over the list.
+					// 1280 and up: a column beside the list, which stays fully usable.
+					'fixed inset-0 z-50 flex flex-col bg-white',
+					'lg:inset-auto lg:top-0 lg:right-0 lg:bottom-0 lg:z-30 lg:w-[30rem] lg:border-l lg:border-border lg:shadow-[-8px_0_28px_rgb(27_42_65/0.10)]',
+					'xl:sticky xl:right-auto xl:bottom-auto xl:z-auto xl:h-[calc(100dvh-4rem)] xl:w-auto xl:shadow-none'
+				],
 		className
 	)}
 >

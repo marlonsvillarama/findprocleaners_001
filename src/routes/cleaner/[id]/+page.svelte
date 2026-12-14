@@ -1,26 +1,42 @@
 <script>
 	import { tick } from 'svelte';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import MapPin from '@lucide/svelte/icons/map-pin';
 	import Share2 from '@lucide/svelte/icons/share-2';
 	import SquarePen from '@lucide/svelte/icons/square-pen';
 
 	import PhotoStrip from '$lib/components/provider/photo-strip.svelte';
 	import ProviderCard from '$lib/components/provider/provider-card.svelte';
-	import ProviderLogo from '$lib/components/provider/provider-logo.svelte';
 	import Rating from '$lib/components/provider/rating.svelte';
-	import ServiceTags from '$lib/components/provider/service-tags.svelte';
+	import ServiceList from '$lib/components/provider/service-list.svelte';
 	import SponsoredBadge from '$lib/components/provider/sponsored-badge.svelte';
 	import Stars from '$lib/components/provider/stars.svelte';
 	import Seo from '$lib/components/root/seo.svelte';
 	import { cta, site } from '$lib/content/nz.js';
 	import { findService, listingOffers, services } from '$lib/data/services.js';
+	import { describeAreasServed } from '$lib/data/service-areas.js';
 	import { formatPlace, listingHref } from '$lib/utils.js';
 
 	let { data } = $props();
 
 	const l = $derived(data.listing);
 	const place = $derived(formatPlace(l.city));
+	// Main image above the photo strip: 150px tall at most, left-aligned, as wide as its shape needs.
+	const mainImage = $derived.by(() => {
+		const s = l.image_sources;
+		if (s?.width && s?.height) {
+			const ratio = s.width / s.height;
+			return {
+				sources: s,
+				sizes: `${Math.round(150 * ratio)}px`,
+				// As wide as its shape needs at 150px tall, or the whole width when that's narrower (then shorter, in proportion).
+				style: `aspect-ratio: ${s.width} / ${s.height}; width: min(100%, calc(var(--row-h) * ${ratio.toFixed(4)})); height: auto`
+			};
+		}
+		return l.image_url ? { src: l.image_url } : null;
+	});
+	const mainImageClass = 'mr-auto block rounded-xl bg-white object-contain ring-1 ring-navy/5';
 	const allRegions = $derived(l.area_service === false || !place);
 	const address = $derived([l.address_1, l.address_2, place, l.zip].filter(Boolean).join(', '));
 	// Contact details aren't shown; enquiries will go through a form (enquire page for now).
@@ -64,7 +80,20 @@
 					addressCountry: 'NZ'
 				}
 			})
-		}
+		},
+		// The questions and answers shown in the FAQs section, word for word.
+		...(data.faqs.length
+			? [
+					{
+						'@type': 'FAQPage',
+						mainEntity: data.faqs.map((f) => ({
+							'@type': 'Question',
+							name: f.q,
+							acceptedAnswer: { '@type': 'Answer', text: f.a }
+						}))
+					}
+				]
+			: [])
 	]);
 
 	function formatDate(ts) {
@@ -139,14 +168,7 @@
 		</nav>
 
 		<!-- Who they are, how they rate, and how to reach them. -->
-		<header class="grid gap-5 sm:grid-cols-[auto_1fr] sm:gap-6 lg:grid-cols-[auto_1fr_15rem]">
-			<ProviderLogo
-				src={l.image_url}
-				name={l.name}
-				class="size-24 rounded-2xl sm:size-32"
-				eager
-			/>
-
+		<header class="grid gap-5 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_15rem]">
 			<div class="grid content-center gap-3">
 				<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
 					<h1 class="text-3xl text-balance sm:text-4xl lg:text-[2.75rem]">{l.name}</h1>
@@ -176,7 +198,7 @@
 				</div>
 			</div>
 
-			<div class="grid content-start gap-3 sm:col-span-2 sm:grid-cols-3 lg:col-span-1 lg:grid-cols-1">
+			<div class="grid content-start gap-3 sm:grid-cols-3 lg:grid-cols-1">
 				<a href={enquireHref} class="{button} bg-teal text-white hover:bg-teal-dark">{cta.contact}</a>
 				<a href={reviewHref} class="{button} border-2 border-teal text-teal hover:bg-mist">
 					<SquarePen class="size-5" aria-hidden="true" />
@@ -192,21 +214,47 @@
 	</div>
 
 	<section aria-label="Photos" class="container-page pt-6 pb-2">
-		<PhotoStrip photos={data.photos} name={l.name} />
+		<!-- Main image: up to 150px tall, left-aligned, its own full width (never cropped). -->
+		{#if mainImage}
+			<div class="mb-3 [--row-h:150px]">
+				{#if mainImage.sources}
+					<picture class="contents">
+						<source type="image/avif" srcset={mainImage.sources.avif} sizes={mainImage.sizes} />
+						<source type="image/webp" srcset={mainImage.sources.webp} sizes={mainImage.sizes} />
+						<img
+							src={mainImage.sources.src}
+							srcset={mainImage.sources.fallback}
+							sizes={mainImage.sizes}
+							width={mainImage.sources.width}
+							height={mainImage.sources.height}
+							alt={l.name}
+							fetchpriority="high"
+							decoding="async"
+							class={mainImageClass}
+							style={mainImage.style}
+							data-main-image
+						/>
+					</picture>
+				{:else}
+					<img src={mainImage.src} alt={l.name} fetchpriority="high" decoding="async" class="{mainImageClass} h-auto max-h-[150px] w-auto max-w-full object-left" data-main-image />
+				{/if}
+			</div>
+		{/if}
+		<PhotoStrip photos={data.photos} name={l.name} video={l.video ?? null} />
 	</section>
 
 	<div class="container-page">
 		<section aria-labelledby="about-heading" class="mt-10 border-t border-border pt-10">
 			<h2 id="about-heading" class="text-2xl">About</h2>
 			{#if l.description}
-				<p class="mt-4 max-w-[70ch] text-lg text-charcoal">{l.description}</p>
+				<p class="mt-4 max-w-[70ch] text-lg whitespace-pre-line text-charcoal">{l.description}</p>
 			{/if}
 			<dl class="mt-6 grid max-w-4xl gap-x-12 gap-y-6 sm:grid-cols-2">
 				<div class="sm:col-span-2">
 					<dt class="font-semibold text-navy">Services</dt>
-					<dd class="mt-2">
+					<dd class="mt-3">
 						{#if l.types}
-							<ServiceTags types={l.types} limit={20} />
+							<ServiceList types={l.types} />
 						{:else}
 							<span class="text-slate">Not listed yet. Contact them to ask.</span>
 						{/if}
@@ -216,7 +264,7 @@
 					<dt class="font-semibold text-navy">Areas served</dt>
 					<dd class="mt-1 text-charcoal">
 						{#if l.areas_served}
-							{l.areas_served}
+							{describeAreasServed(l.areas_served)}
 						{:else if allRegions}
 							Across New Zealand{#if place}, based in {place}{/if}
 						{:else}
@@ -244,6 +292,23 @@
 				{/if}
 			</dl>
 		</section>
+
+		{#if data.faqs.length}
+			<section aria-labelledby="faqs-heading" class="mt-10 border-t border-border pt-10">
+				<h2 id="faqs-heading" class="text-2xl">Questions and answers</h2>
+				<div class="mt-5 max-w-3xl divide-y divide-border border-y border-border">
+					{#each data.faqs as faq, i (i)}
+						<details class="group" open={i === 0}>
+							<summary class="-mx-3 flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 rounded-md px-3 py-3 text-left text-lg font-semibold text-navy focus-visible:ring-3 focus-visible:ring-teal/30 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+								<span>{faq.q}</span>
+								<ChevronDown class="size-5 shrink-0 text-slate transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
+							</summary>
+							<p class="max-w-[70ch] pb-5 whitespace-pre-line text-charcoal">{faq.a}</p>
+						</details>
+					{/each}
+				</div>
+			</section>
+		{/if}
 
 		{#if reviews.length}
 			<section aria-labelledby="reviews-heading" class="mt-10 border-t border-border pt-10">
@@ -358,8 +423,8 @@
 			<div class="container-page">
 				<h2 id="similar-heading" class="mb-6 text-2xl sm:text-3xl">Similar cleaners nearby</h2>
 				<div class="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
-					{#each data.similar as listing (listing.id)}
-						<ProviderCard {listing} layout="tile" />
+					{#each data.similar as listing, i (listing.id)}
+						<ProviderCard {listing} layout="tile" source="similar" position={i + 1} />
 					{/each}
 				</div>
 			</div>

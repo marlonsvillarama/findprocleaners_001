@@ -1,6 +1,8 @@
 /**
  * New Zealand's 16 regions with their main towns and cities (roughly 1,000+
- * people), main town first. These are the District options in the search.
+ * people), main town first. Auckland is split into five areas (Central, North
+ * Shore, West, East, South) instead of towns. These are the District options
+ * in the search.
  *
  * Market-specific data (BRIEF.md §11): swap this file to launch in another
  * country. This is the hard-coded list of searchable places: the site only
@@ -12,7 +14,12 @@ export const COUNTRY = { code: 'NZ', name: 'New Zealand' };
 /** Slug for country-wide pages, e.g. /cleaners/new-zealand/carpet-cleaning */
 export const NATIONWIDE = 'new-zealand';
 
-/** @type {{ slug: string, name: string, towns: { name: string, lat: number, lng: number }[] }[]} */
+/**
+ * `aliases` are older or local names a town (or area) also answers to, e.g.
+ * "Manukau" for South Auckland: they resolve to it in lookups, old links and
+ * stored data, but aren't shown as places of their own.
+ * @type {{ slug: string, name: string, towns: { name: string, lat: number, lng: number, aliases?: string[] }[] }[]}
+ */
 export const regions = [
 	{
 		slug: 'northland',
@@ -34,22 +41,11 @@ export const regions = [
 		slug: 'auckland',
 		name: 'Auckland',
 		towns: [
-			{ name: 'Auckland', lat: -36.848, lng: 174.763 },
-			{ name: 'North Shore', lat: -36.8, lng: 174.75 },
-			{ name: 'Manukau', lat: -36.993, lng: 174.88 },
-			{ name: 'Waitākere', lat: -36.85, lng: 174.6 },
-			{ name: 'Pukekohe', lat: -37.2, lng: 174.9 },
-			{ name: 'Orewa', lat: -36.587, lng: 174.694 },
-			{ name: 'Warkworth', lat: -36.4, lng: 174.662 },
-			{ name: 'Waiuku', lat: -37.249, lng: 174.73 },
-			{ name: 'Papakura', lat: -37.065, lng: 174.944 },
-			{ name: 'Howick', lat: -36.9, lng: 174.93 },
-			{ name: 'Whangaparāoa', lat: -36.633, lng: 174.744 },
-			{ name: 'Helensville', lat: -36.677, lng: 174.45 },
-			{ name: 'Kumeū', lat: -36.777, lng: 174.556 },
-			{ name: 'Wellsford', lat: -36.293, lng: 174.524 },
-			{ name: 'Waiheke Island', lat: -36.8, lng: 175.1 },
-			{ name: 'Beachlands', lat: -36.885, lng: 175.003 }
+			{ name: 'Central Auckland', lat: -36.848, lng: 174.763, aliases: ['Auckland', 'Waiheke Island'] },
+			{ name: 'North Shore', lat: -36.8, lng: 174.75, aliases: ['Orewa', 'Whangaparāoa', 'Warkworth', 'Wellsford'] },
+			{ name: 'West Auckland', lat: -36.879, lng: 174.631, aliases: ['Waitākere', 'Kumeū', 'Helensville'] },
+			{ name: 'East Auckland', lat: -36.93, lng: 174.91, aliases: ['Howick', 'Beachlands'] },
+			{ name: 'South Auckland', lat: -36.993, lng: 174.88, aliases: ['Manukau', 'Papakura', 'Pukekohe', 'Waiuku'] }
 		]
 	},
 	{
@@ -300,14 +296,18 @@ export function findRegionBySlug(slug = '') {
 
 /** Region that contains a town of this name, if any. */
 export function findRegionForTown(name = '') {
-	const key = placeKey(name);
-	return regions.find((r) => r.towns.some((t) => placeKey(t.name) === key)) ?? null;
+	return findTown(name)?.region ?? null;
 }
 
+/** Every name a town answers to: its own, then its aliases. */
+export const townNames = (town) => [town.name, ...(town.aliases ?? [])];
+
+/** The town with this name or alias (the canonical town, with its region). */
 export function findTown(name = '') {
 	const key = placeKey(name);
+	if (!key) return null;
 	for (const region of regions) {
-		const town = region.towns.find((t) => placeKey(t.name) === key);
+		const town = region.towns.find((t) => townNames(t).some((n) => placeKey(n) === key));
 		if (town) return { ...town, region };
 	}
 	return null;
@@ -336,6 +336,6 @@ export function nearbyTowns(name, limit = 6) {
 	const town = findTown(name);
 	if (!town) return [];
 	return townsByDistance(town)
-		.filter((t) => placeKey(t.name) !== placeKey(name))
+		.filter((t) => t.name !== town.name)
 		.slice(0, limit);
 }

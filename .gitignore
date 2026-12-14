@@ -21,3 +21,6 @@ Thumbs.db
 # Vite
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+
+# Listing discovery working files (candidates, caches, CSV exports)
+/data/discovery/

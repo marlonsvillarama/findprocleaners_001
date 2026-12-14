@@ -1,5 +1,7 @@
 import AppWindow from '@lucide/svelte/icons/app-window';
 import Building2 from '@lucide/svelte/icons/building-2';
+import Bug from '@lucide/svelte/icons/bug';
+import Car from '@lucide/svelte/icons/car';
 import Droplets from '@lucide/svelte/icons/droplets';
 import HardHat from '@lucide/svelte/icons/hard-hat';
 import House from '@lucide/svelte/icons/house';
@@ -7,6 +9,24 @@ import KeyRound from '@lucide/svelte/icons/key-round';
 import Layers2 from '@lucide/svelte/icons/layers-2';
 import Sofa from '@lucide/svelte/icons/sofa';
 import Sparkles from '@lucide/svelte/icons/sparkles';
+import Sprout from '@lucide/svelte/icons/sprout';
+
+import { listingServiceItems, serviceData } from './services-data.js';
+
+const ICONS = {
+	'house': House,
+	'end-of-tenancy': KeyRound,
+	'commercial': Building2,
+	'carpet': Layers2,
+	'window': AppWindow,
+	'deep-clean': Sparkles,
+	'upholstery': Sofa,
+	'pressure': Droplets,
+	'post-construction': HardHat,
+	'vehicle': Car,
+	'pest-control': Bug,
+	'garden': Sprout
+};
 
 /**
  * Cleaning services offered in search and browse.
@@ -16,17 +36,12 @@ import Sparkles from '@lucide/svelte/icons/sparkles';
  * data fall back to the closest category so a search never dead-ends.
  * `path` is the URL segment of the service's pages: /cleaners/{place}/{path}.
  */
-export const services = [
-	{ slug: 'house', path: 'house-cleaning', intro: "Regular house cleaning covers kitchens, bathrooms, floors and dusting, weekly, fortnightly or as a one-off.", label: 'House cleaning', icon: House, types: ['house'], popularIn: 'Auckland' },
-	{ slug: 'end-of-tenancy', path: 'end-of-tenancy-cleaning', intro: "End-of-tenancy cleaners get a rental ready for the final inspection, so it's easier to get your bond back.", label: 'End-of-tenancy cleaning', icon: KeyRound, types: ['house'], popularIn: 'Auckland' },
-	{ slug: 'commercial', path: 'commercial-cleaning', intro: "Commercial cleaners look after offices, shops and other workplaces, often before or after business hours.", label: 'Commercial and office', heading: 'Commercial and office cleaning', icon: Building2, types: ['establishment', 'commercial', 'office'], popularIn: 'Wellington' },
-	{ slug: 'carpet', path: 'carpet-cleaning', intro: "Carpet cleaners lift ground-in dirt, stains and allergens that a vacuum leaves behind.", label: 'Carpet cleaning', icon: Layers2, types: ['carpet'], popularIn: 'Christchurch' },
-	{ slug: 'window', path: 'window-cleaning', intro: "Window cleaners handle glass inside and out, including frames, sills and hard-to-reach panes.", label: 'Window cleaning', icon: AppWindow, types: ['window'], popularIn: 'Tauranga' },
-	{ slug: 'deep-clean', path: 'deep-cleaning', intro: "A deep clean goes past the usual routine: inside the oven and cupboards, behind appliances, grout and skirting boards.", label: 'Deep cleaning', icon: Sparkles, types: ['house'], popularIn: 'Hamilton' },
-	{ slug: 'upholstery', path: 'upholstery-cleaning', intro: "Upholstery cleaners freshen sofas, armchairs, mattresses and other fabric furniture.", label: 'Upholstery cleaning', icon: Sofa, types: ['upholstery'], popularIn: 'Dunedin' },
-	{ slug: 'pressure', path: 'pressure-washing', intro: "Pressure washing cleans driveways, decks, paths, fences and house exteriors.", label: 'Pressure washing', icon: Droplets, types: ['pressure'], popularIn: 'Tauranga' },
-	{ slug: 'post-construction', path: 'post-construction-cleaning', intro: "Post-construction cleaners clear dust and debris after a build or renovation so the space is ready to use.", label: 'Post-construction cleaning', icon: HardHat, types: ['establishment', 'commercial'], popularIn: 'Christchurch' }
-];
+export const services = serviceData.map((s) => ({ ...s, icon: ICONS[s.slug] }));
+
+/** A listing's services for its profile, each with its icon (Sparkles for an unrecognised one). */
+export function listingServices(types) {
+	return listingServiceItems(types).map((s) => ({ ...s, icon: (s.slug && ICONS[s.slug]) || Sparkles }));
+}
 
 /** Filter options for the results page (one per distinct data keyword). */
 export const filterTypes = [
@@ -37,7 +52,10 @@ export const filterTypes = [
 	{ id: 'upholstery', label: 'Upholstery' },
 	{ id: 'pressure', label: 'Pressure washing' },
 	{ id: 'car wash', label: 'Car valet' },
-	{ id: 'boat', label: 'Boat cleaning' }
+	{ id: 'boat', label: 'Boat cleaning' },
+	{ id: 'detailing', label: 'Vehicle detailing' },
+	{ id: 'pest', label: 'Pest control' },
+	{ id: 'garden', label: 'Garden and lawn' }
 ];
 
 export function findService(value = '') {

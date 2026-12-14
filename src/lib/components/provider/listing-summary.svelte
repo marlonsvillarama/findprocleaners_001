@@ -17,7 +17,7 @@
 	aria-label={label}
 	class={cn('grid gap-5 rounded-xl bg-cloud p-5 sm:grid-cols-[auto_1fr] sm:items-center sm:p-6', className)}
 >
-	<ProviderLogo src={l.image_url} name={l.name} class="size-20 rounded-xl bg-white sm:size-24" />
+	<ProviderLogo src={l.image_url} sources={l.image_sources} sizes="(min-width: 640px) 96px, 80px" name={l.name} class="size-20 rounded-xl bg-white sm:size-24" />
 	<div class="grid min-w-0 gap-1.5">
 		<a href={listingHref(l)} class="text-xl font-bold text-navy underline-offset-3 hover:underline">{l.name}</a>
 		<div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-charcoal">

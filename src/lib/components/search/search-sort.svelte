@@ -4,11 +4,12 @@
 
 	let { data, action } = $props();
 
-	const options = [
+	const options = $derived([
+		...(data.near ? [{ value: 'nearest', label: `Nearest to ${data.near.name}` }] : []),
 		{ value: 'rating', label: 'Highest rated' },
 		{ value: 'reviews', label: 'Most reviews' },
 		{ value: 'name', label: 'Name (A–Z)' }
-	];
+	]);
 
 	let form;
 	let sort = $state(data.sort);
@@ -21,6 +22,8 @@
 	{#each data.types as type (type)}
 		<input type="hidden" name="types" value={type} />
 	{/each}
+	{#if data.near}<input type="hidden" name="near" value={data.near.slug} />{/if}
+	{#if data.postcode}<input type="hidden" name="postcode" value={data.postcode} />{/if}
 	<SelectField
 		id="sort"
 		label="Sort by"

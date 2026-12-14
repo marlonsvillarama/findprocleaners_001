@@ -17,8 +17,14 @@ export function nameSlug(name = '') {
 		.replace(/-+$/g, '');
 }
 
-/** Canonical profile URL: /cleaner/123-kiwi-shine-cleaning. */
+/**
+ * Canonical profile URL: /cleaner/kiwi-shine-cleaning, from the listing's saved
+ * slug (unique, set when the listing is created). Without one (a row from
+ * before the slug migration), the older /cleaner/123-kiwi-shine-cleaning,
+ * which still resolves.
+ */
 export function listingHref(listing) {
+	if (listing.slug) return `/cleaner/${listing.slug}`;
 	const slug = nameSlug(listing.name);
 	return `/cleaner/${listing.id}${slug ? `-${slug}` : ''}`;
 }

@@ -8,13 +8,18 @@
 	import ComboField from './combo-field.svelte';
 	import { empty, cta } from '$lib/content/nz.js';
 	import { regions, placeKey } from '$lib/data/regions.js';
-	import { country, placeForCity, placeHref } from '$lib/data/places.js';
+	import { country, placeForCity, placeHref, regionHref } from '$lib/data/places.js';
+	import { cleanPostcode, regionSlugForPostcode } from '$lib/data/nz-postcodes.js';
 	import { services, findService } from '$lib/data/services.js';
 	import { cn } from '$lib/utils.js';
 
 	/**
-	 * Region -> District (town or city) -> Service. The District list follows
-	 * the chosen region; typing a town into Region fills in both.
+	 * Two shapes:
+	 *  - pill (home page and other "start a search" spots): one field, postcode
+	 *    or town. A town lands on its region with that town's cleaners first
+	 *    (?near=), a postcode on its region (?postcode=), a region on its page.
+	 *  - compact (sticky bar on results): Region -> Town or city -> Service.
+	 *    The town list follows the chosen region; typing a town fills in both.
 	 */
 	let {
 		/** 'pill' (hero and light pages) or 'compact' (sticky results bar). */
@@ -33,8 +38,6 @@
 	// svelte-ignore state_referenced_locally
 	const idPrefix = variant === 'compact' ? 'sticky' : 'main';
 	const regionErrorId = `${idPrefix}-region-error`;
-	const districtErrorId = `${idPrefix}-district-error`;
-	const serviceErrorId = `${idPrefix}-service-error`;
 
 	// svelte-ignore state_referenced_locally
 	let regionText = $state(initialRegion ?? '');
@@ -64,6 +67,7 @@
 	const townSuggestions = regions.flatMap((r) =>
 		townsOf(r).map(({ town, place }) => ({
 			label: town.name,
+			also: town.aliases,
 			hint: r.name,
 			key: `town-${place.slug}`,
 			slug: place.slug,
@@ -72,7 +76,15 @@
 	);
 
 	const regionBrowse = $derived(compact ? [countryOption, ...regionOptions] : regionOptions);
-	const regionChoices = $derived([...regionBrowse, ...townSuggestions]);
+
+	/** A typed postcode as one option: "6011", Wellington region. */
+	const postcodeOption = $derived.by(() => {
+		if (compact) return null;
+		const code = cleanPostcode(regionText);
+		const region = regions.find((r) => r.slug === regionSlugForPostcode(code));
+		return code && region ? { label: code, hint: `${region.name} region`, key: `postcode-${code}`, postcode: code, region } : null;
+	});
+	const regionChoices = $derived([...(postcodeOption ? [postcodeOption] : []), ...regionBrowse, ...townSuggestions]);
 
 	/** The region the Region field names exactly (country counts, for the results bar). */
 	const selectedRegion = $derived.by(() => {
@@ -87,6 +99,7 @@
 		selectedRegion && !selectedRegion.country
 			? townsOf(selectedRegion).map(({ town, place }) => ({
 					label: town.name,
+					also: town.aliases,
 					slug: place.slug,
 					key: place.slug
 				}))
@@ -113,15 +126,30 @@
 		icon: s.icon
 	}));
 
-	/** Exact match first, then the first that starts with the text. */
+	/** Exact match first (an older name counts, e.g. "Manukau"), then the first that starts with the text. */
 	function match(list, text) {
 		const k = placeKey(text);
 		if (!k) return null;
 		return (
 			list.find((o) => placeKey(o.label) === k) ??
+			list.find((o) => o.also?.some((a) => placeKey(a) === k)) ??
 			list.find((o) => placeKey(o.label).startsWith(k)) ??
 			null
 		);
+	}
+
+	/** Pill: where "postcode or town" points, as { href } or { error }. */
+	function whereTo() {
+		const text = regionText.trim();
+		if (!text) return { error: empty.missingWhere };
+		if (/^\d+$/.test(text)) {
+			const slug = regionSlugForPostcode(text);
+			return slug ? { href: regionHref(slug, { postcode: cleanPostcode(text) }) } : { error: empty.unknownPostcode(text) };
+		}
+		const hit = match([...regionOptions, ...townSuggestions], text);
+		if (!hit) return { error: empty.unknownWhere(text) };
+		// A region (including Auckland or Wellington typed as a town) is its page; a town is its region, nearest first.
+		return hit.key.startsWith('town-') ? { href: regionHref(hit.region.slug, { near: hit.slug }) } : { href: placeHref(hit.slug) };
 	}
 
 	/** Where the fields point: a page slug, or an error to show. */
@@ -144,6 +172,7 @@
 		}
 		const towns = townsOf(regionHit.region).map(({ town, place }) => ({
 			label: town.name,
+			also: town.aliases,
 			slug: place.slug
 		}));
 		const town = match(towns, district);
@@ -157,6 +186,16 @@
 		regionError = '';
 		districtError = '';
 		serviceError = '';
+
+		if (!compact) {
+			const to = whereTo();
+			if (to.error) {
+				regionError = to.error;
+				document.getElementById(`${idPrefix}-region`)?.focus();
+				return;
+			}
+			return goto(to.href);
+		}
 
 		const service = serviceText.trim() ? findService(serviceText) : null;
 		if (serviceText.trim() && !service) serviceError = empty.unknownService;
@@ -173,6 +212,8 @@
 	}
 
 	function pickedRegion(option) {
+		// Pill: a pick from the list goes straight to its results.
+		if (!compact) return submit();
 		if (option.key.startsWith('town-')) {
 			// A town suggestion: fill in its region and the town.
 			regionText = option.region.name;
@@ -181,7 +222,7 @@
 			districtText = '';
 		}
 		districtError = '';
-		if (compact) submit();
+		submit();
 	}
 
 	// In the results bar a pick from a list goes straight to that page.
@@ -191,12 +232,8 @@
 		submit();
 	}
 
-	const segmentClass = 'rounded-xl border border-input lg:min-w-0 lg:flex-1 lg:rounded-full lg:border-0';
+	const segmentClass = 'rounded-xl border border-input sm:min-w-0 sm:flex-1 sm:rounded-full sm:border-0';
 </script>
-
-{#snippet divider()}
-	{#if !compact}<span class="hidden h-9 w-px shrink-0 bg-border lg:block" aria-hidden="true"></span>{/if}
-{/snippet}
 
 <div class={className}>
 	<form
@@ -207,13 +244,13 @@
 		class={cn(
 			compact
 				? 'grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-start lg:grid-cols-[1fr_1fr_1fr_auto]'
-				: 'grid gap-3 rounded-2xl bg-white p-4 shadow-[0_8px_30px_rgb(27_42_65/0.12)] ring-1 ring-navy/10 sm:grid-cols-2 lg:flex lg:items-center lg:gap-0 lg:rounded-full lg:py-2 lg:pr-3 lg:pl-2'
+				: 'grid gap-3 rounded-2xl bg-white p-4 shadow-[0_8px_30px_rgb(27_42_65/0.12)] ring-1 ring-navy/10 sm:flex sm:items-center sm:gap-0 sm:rounded-full sm:py-2 sm:pr-2 sm:pl-2'
 		)}
 	>
 		<ComboField
 			id="{idPrefix}-region"
-			label="Region"
-			placeholder="Choose a region"
+			label={compact ? 'Region' : 'Postcode or town'}
+			placeholder={compact ? 'Choose a region' : 'e.g. 6011 or Lower Hutt'}
 			icon={MapPin}
 			bind:value={regionText}
 			options={regionChoices}
@@ -231,46 +268,41 @@
 			class={compact ? '' : segmentClass}
 		/>
 
-		{@render divider()}
-
-		<ComboField
-			id="{idPrefix}-district"
-			label="Town or city"
-			placeholder={districtDisabled ? 'Choose a region first' : 'All towns'}
-			icon={Building2}
-			bind:value={districtText}
-			options={districtOptions}
-			leadingOptions={districtAll}
-			emptyOptions={districtOptions}
-			current={currentDistrict}
-			disabled={districtDisabled}
-			onselect={picked}
-			oninput={() => (districtError = '')}
-			error={districtError}
-			describedBy={!compact && districtError ? districtErrorId : undefined}
-			variant={compact ? 'compact' : 'segment'}
-			class={compact ? '' : segmentClass}
-		/>
-
-		{@render divider()}
-
-		<ComboField
-			id="{idPrefix}-service"
-			label="What needs cleaning?"
-			placeholder={compact ? 'e.g. house, office, carpet' : 'House, office, carpet…'}
-			icon={Search}
-			bind:value={serviceText}
-			options={serviceOptions}
-			leadingOptions={compact && currentService ? [allServices] : []}
-			current={currentService}
-			onselect={picked}
-			oninput={() => (serviceError = '')}
-			error={serviceError}
-			describedBy={!compact && serviceError ? serviceErrorId : undefined}
-			emptyOptions={serviceOptions}
-			variant={compact ? 'compact' : 'segment'}
-			class={compact ? '' : segmentClass}
-		/>
+		<!-- Town and service: only in the results bar. The hero and other pill bars
+		     ask for one thing, a postcode or town (see whereTo). -->
+		{#if compact}
+			<ComboField
+				id="{idPrefix}-district"
+				label="Town or city"
+				placeholder={districtDisabled ? 'Choose a region first' : 'All towns'}
+				icon={Building2}
+				bind:value={districtText}
+				options={districtOptions}
+				leadingOptions={districtAll}
+				emptyOptions={districtOptions}
+				current={currentDistrict}
+				disabled={districtDisabled}
+				onselect={picked}
+				oninput={() => (districtError = '')}
+				error={districtError}
+				variant="compact"
+			/>
+			<ComboField
+				id="{idPrefix}-service"
+				label="What needs cleaning?"
+				placeholder="e.g. house, office, carpet"
+				icon={Search}
+				bind:value={serviceText}
+				options={serviceOptions}
+				leadingOptions={currentService ? [allServices] : []}
+				current={currentService}
+				onselect={picked}
+				oninput={() => (serviceError = '')}
+				error={serviceError}
+				emptyOptions={serviceOptions}
+				variant="compact"
+			/>
+		{/if}
 
 		<button
 			type="submit"
@@ -278,7 +310,7 @@
 				'inline-flex items-center justify-center gap-2 bg-teal font-semibold text-white transition-colors hover:bg-teal-dark',
 				compact
 					? 'h-11 rounded-lg px-6'
-					: 'h-13 w-full rounded-full px-7 text-lg sm:h-auto sm:min-h-14 sm:rounded-xl lg:ml-2 lg:rounded-full lg:h-14 lg:w-auto lg:shrink-0 lg:px-9'
+					: 'h-13 w-full rounded-full px-7 text-lg sm:ml-2 sm:h-auto sm:min-h-14 sm:w-auto sm:shrink-0 sm:self-stretch sm:px-9'
 			)}
 		>
 			<Search class="size-5" aria-hidden="true" />
@@ -286,14 +318,12 @@
 		</button>
 	</form>
 
-	{#if (regionError || districtError || serviceError) && !compact}
+	{#if regionError && !compact}
 		<div
 			role="alert"
 			class="mx-auto mt-3 grid w-fit max-w-full gap-1 rounded-lg bg-white px-4 py-2 text-[0.95rem] font-medium text-destructive shadow-card"
 		>
-			{#if regionError}<p id={regionErrorId}>{regionError}</p>{/if}
-			{#if districtError}<p id={districtErrorId}>{districtError}</p>{/if}
-			{#if serviceError}<p id={serviceErrorId}>{serviceError}</p>{/if}
+			<p id={regionErrorId}>{regionError}</p>
 		</div>
 	{/if}
 </div>

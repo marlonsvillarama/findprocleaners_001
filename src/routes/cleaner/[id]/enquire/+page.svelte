@@ -15,6 +15,7 @@
 	import { findRegionForTown, findTown, placeKey, regions } from '$lib/data/regions.js';
 	import { listingOffers, services } from '$lib/data/services.js';
 	import { cn, listingHref } from '$lib/utils.js';
+	import { track } from '$lib/track.js';
 
 	let { data } = $props();
 
@@ -128,6 +129,8 @@
 		// fpc_enquiries table, upload `photos` to storage, and notify the
 		// cleaner. The contact details go to this cleaner only.
 		status = 'done';
+		// Activity: which cleaner got a request, and for what (never the visitor's details).
+		track('request_sent', { listing_id: l.id, service: form.service || undefined });
 		await tick();
 		document.getElementById('enquiry-done')?.focus();
 	}

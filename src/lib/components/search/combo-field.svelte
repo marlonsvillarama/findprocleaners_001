@@ -36,6 +36,8 @@
 		/** id of an error rendered outside this component (segment variant). */
 		describedBy = undefined,
 		variant = 'boxed',
+		/** Boxed only: 'sm' matches the denser admin inputs (40px, smaller label). */
+		size = 'md',
 		/** Greyed out and closed, e.g. a district before a region is chosen. */
 		disabled = false,
 		limit = 8,
@@ -66,6 +68,7 @@
 	const errorId = `${id}-error`;
 	const segment = $derived(variant === 'segment');
 	const compact = $derived(variant === 'compact');
+	const small = $derived(variant === 'boxed' && size === 'sm');
 
 	const filtered = $derived.by(() => {
 		const q = placeKey(value);
@@ -85,7 +88,8 @@
 		for (const o of options) {
 			const k = placeKey(o.label);
 			if (k.startsWith(q)) starts.push(o);
-			else if (k.includes(q)) contains.push(o);
+			// `also`: other names the option answers to ("Manukau" finds South Auckland).
+			else if (k.includes(q) || o.also?.some((a) => placeKey(a).startsWith(q))) contains.push(o);
 		}
 		return [...starts, ...contains].slice(0, limit);
 	});
@@ -148,7 +152,7 @@
 				'block font-semibold text-navy',
 				compact && 'sr-only',
 				segment && 'text-sm leading-tight',
-				variant === 'boxed' && 'mb-1.5 text-sm sm:text-base'
+				variant === 'boxed' && (small ? 'mb-1 text-sm' : 'mb-1.5 text-sm sm:text-base')
 			)}>{label}</label
 		>
 		<div class="relative">
@@ -195,8 +199,8 @@
 						? 'h-7 border-0 p-0 focus:outline-none'
 						: fieldClass,
 					compact && 'h-11 pr-3',
-					variant === 'boxed' && 'h-13 pr-4',
-					!segment && (Icon ? 'pl-11' : 'pl-4')
+					variant === 'boxed' && (small ? 'h-10 pr-3 text-[0.95rem]' : 'h-13 pr-4'),
+					!segment && (Icon ? 'pl-11' : small ? 'pl-3' : 'pl-4')
 				)}
 			/>
 		</div>

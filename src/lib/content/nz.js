@@ -16,7 +16,8 @@ export const site = {
 };
 
 export const hero = {
-	headline: 'Find trusted local cleaners anywhere in NZ'
+	headline: 'Find trusted local cleaners near you',
+	subhead: 'Search cleaners in your town, compare their services and contact them directly. No booking fees.'
 };
 
 export const pillars = [
@@ -79,6 +80,10 @@ export const empty = {
 	unknownPlace: (q) =>
 		`We couldn't find "${q}". Pick a town or region from the list, or try a nearby town.`,
 	unknownDistrict: (region) => `Choose a town in ${region} from the list, or All of ${region}.`,
+	// The one-field search (home page hero): postcode or town.
+	missingWhere: 'Enter your postcode or town, e.g. 6011 or Lower Hutt.',
+	unknownWhere: (q) => `We couldn't find "${q}". Try your postcode, or a nearby town.`,
+	unknownPostcode: (code) => `We don't recognise postcode ${code}. Try your town instead.`,
 	referCleaner: 'Know a great cleaner here? Tell us about them'
 };
 

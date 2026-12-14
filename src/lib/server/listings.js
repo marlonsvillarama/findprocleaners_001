@@ -1,9 +1,11 @@
 import { PUBLIC_SUPABASE_URL } from '$env/static/public';
 import { supabase } from '$lib/supabaseClient';
 import { stripDiacritics } from '$lib/data/regions.js';
+import { imageSources } from '$lib/image-sources.js';
 
 export const LISTING_FIELDS = `
 	id,
+	slug,
 	name,
 	types,
 	address_1,
@@ -20,7 +22,10 @@ export const LISTING_FIELDS = `
 	review_count,
 	rating_ave,
 	area_service,
-	image_path
+	image_path,
+	image,
+	photos,
+	video
 `;
 
 export const REVIEW_FIELDS = `
@@ -71,18 +76,22 @@ export function storageUrl(path = '') {
 }
 
 export function withImage(listing) {
+	const image_sources = imageSources(listing.image);
 	return {
 		...listing,
-		image_url: listing.image_path
-			? `${PUBLIC_SUPABASE_URL}/storage/v1/object/public/fpc_listings/${listing.image_path}`
-			: ''
+		image_sources,
+		// Work photos, converted like the main image (or dev samples with a plain url).
+		photo_sources: (listing.photos ?? []).map((p) => (p.url ? { src: p.url, width: p.width ?? 1200, height: p.height ?? 900 } : imageSources(p))).filter(Boolean),
+		image_url: image_sources?.src ?? (listing.image_path ? storageUrl(listing.image_path) : '')
 	};
 }
 
 /**
  * ilike patterns for a set of place names. Spaces and "+" become wildcards and
  * macrons are matched both with and without, so "Whangārei", "Whangarei" and
- * "whangarei" all find the same rows.
+ * "whangarei" all find the same rows. A listing matches on its own town
+ * (`city`) or on any town it covers (`areas_served`, every town of each region
+ * it works across; see $lib/data/service-areas.js).
  */
 export function placeFilter(names) {
 	const patterns = new Set();
@@ -96,7 +105,7 @@ export function placeFilter(names) {
 			if (p) patterns.add(`%${p}%`);
 		}
 	}
-	return [...patterns].map((p) => `city.ilike.${p}`).join(',');
+	return [...patterns].flatMap((p) => [`city.ilike.${p}`, `areas_served.ilike.${p}`]).join(',');
 }
 
 /**

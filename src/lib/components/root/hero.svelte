@@ -24,13 +24,16 @@
 
 	<div class="container-page">
 		<div class="mx-auto grid max-w-6xl justify-items-center gap-8 text-center sm:gap-10">
-			<h1
-				id="hero-heading"
-				class="max-w-4xl text-[2.25rem] text-balance font-extrabold text-white sm:text-5xl lg:text-[3.4rem]"
-			>
-				{hero.headline}
-			</h1>
-			<SearchBar class="w-full max-w-4xl text-left lg:max-w-5xl" />
+			<div class="grid justify-items-center gap-4">
+				<h1
+					id="hero-heading"
+					class="max-w-4xl text-[2.25rem] text-balance font-extrabold text-white sm:text-5xl lg:text-[3.4rem]"
+				>
+					{hero.headline}
+				</h1>
+				<p class="max-w-2xl text-lg leading-relaxed text-balance text-white/80 sm:text-xl">{hero.subhead}</p>
+			</div>
+			<SearchBar class="w-full max-w-2xl text-left" />
 		</div>
 	</div>
 </section>
