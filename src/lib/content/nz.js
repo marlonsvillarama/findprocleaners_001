@@ -78,12 +78,13 @@ export const empty = {
 	missingPlace: 'Choose a region, e.g. Waikato or Canterbury, or type your town.',
 	unknownService: 'Choose a service from the list, or leave it blank.',
 	unknownPlace: (q) =>
-		`We couldn't find "${q}". Pick a town or region from the list, or try a nearby town.`,
-	unknownDistrict: (region) => `Choose a town in ${region} from the list, or All of ${region}.`,
-	// The one-field search (home page hero): postcode or town.
-	missingWhere: 'Enter your postcode or town, e.g. 6011 or Lower Hutt.',
-	unknownWhere: (q) => `We couldn't find "${q}". Try your postcode, or a nearby town.`,
-	unknownPostcode: (code) => `We don't recognise postcode ${code}. Try your town instead.`,
+		`We couldn't find "${q}". Choose a region from the list.`,
+	// The one-field search (home page hero): postcode only.
+	missingWhere: 'Enter your postcode, e.g. 6011.',
+	badPostcode: (code) =>
+		code
+			? `We couldn't find postcode ${code} in New Zealand. Check it, or choose your region below.`
+			: `That isn't a New Zealand postcode. Check it, or choose your region below.`,
 	referCleaner: 'Know a great cleaner here? Tell us about them'
 };
 

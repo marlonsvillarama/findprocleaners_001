@@ -27,7 +27,8 @@
 	import { crm } from '$lib/admin/store.svelte.js';
 	import { SITE_FILTERS, STATUSES, TABS, isLive, tabOf } from '$lib/admin/intake-rules.js';
 	import { withParams } from '$lib/admin/url.js';
-	import { byName, draftText, listQuery, siteKeyOf, statusKeyOf } from '$lib/admin/listing-filter.js';
+	import { byName, draftText, listingRegionOf, listQuery, regionKeyOf, regionsOf, siteKeyOf, statusKeyOf } from '$lib/admin/listing-filter.js';
+	import { regions } from '$lib/data/regions.js';
 	import { btn, input, surface, table } from '$lib/admin/ui.js';
 	import { formatPhone } from '$lib/data/nz-phone.js';
 	import { cn, listingHref, plural } from '$lib/utils.js';
@@ -57,6 +58,10 @@
 	/** The On the site filter: 'any', 'live' or 'off'. */
 	const siteKey = $derived(siteKeyOf(params));
 	const inSite = (live) => siteKey === 'any' || (siteKey === 'live') === live;
+	/** The Region filter: 'all' or a region slug. A business in several regions shows under each. */
+	const regionKey = $derived(regionKeyOf(params));
+	const inRegion = (slugs) => regionKey === 'all' || slugs.includes(regionKey);
+	const regionName = $derived(regions.find((r) => r.slug === regionKey)?.name ?? '');
 	const drafts = $derived(data.drafts ?? []);
 	const activeById = $derived(new Map((data.listings ?? []).map((l) => [l.id, l.is_active])));
 	/** Listings with no intake entry (added before Intake). */
@@ -79,10 +84,10 @@
 	const total = $derived(drafts.length + legacy.length);
 	const liveCount = $derived(drafts.filter(liveOf).length + legacy.filter((l) => l.is_active).length);
 	// Sorted by name, A to Z (case and macrons ignored, numbers in order): byName.
-	const rows = $derived(drafts.filter((d) => inFilter(tabFor(d)) && inSite(liveOf(d)) && matches(draftText(d))).sort(byName));
+	const rows = $derived(drafts.filter((d) => inFilter(tabFor(d)) && inRegion(regionsOf(d)) && inSite(liveOf(d)) && matches(draftText(d))).sort(byName));
 	// Older listings have no outreach status: they show under All statuses only.
 	const legacyRows = $derived(
-		legacy.filter((l) => statusKey === 'all' && inSite(l.is_active) && matches(`${l.name} ${l.city ?? ''} ${l.phone_1 ?? ''} ${l.email_1 ?? ''}`)).sort(byName)
+		legacy.filter((l) => statusKey === 'all' && inRegion([listingRegionOf(l)].filter(Boolean)) && inSite(l.is_active) && matches(`${l.name} ${l.city ?? ''} ${l.phone_1 ?? ''} ${l.email_1 ?? ''}`)).sort(byName)
 	);
 	/** One table: businesses and older listings together, by name. */
 	const allRows = $derived([...rows.map((d) => ({ d, name: d.name })), ...legacyRows.map((l) => ({ l, name: l.name }))].sort(byName));
@@ -93,6 +98,21 @@
 	const siteOptions = $derived([
 		{ value: 'any', label: 'Live or not', hint: String(total) },
 		...SITE_FILTERS.map((f) => ({ value: f.key, label: f.label, hint: String(f.key === 'live' ? liveCount : total - liveCount) }))
+	]);
+	// Counts per region, over every business (as the Status counts are).
+	const regionCounts = $derived.by(() => {
+		const n = new Map();
+		const add = (slug) => n.set(slug, (n.get(slug) ?? 0) + 1);
+		for (const d of drafts) for (const slug of new Set(regionsOf(d))) add(slug);
+		for (const l of legacy) {
+			const slug = listingRegionOf(l);
+			if (slug) add(slug);
+		}
+		return n;
+	});
+	const regionOptions = $derived([
+		{ value: 'all', label: 'All regions', hint: String(total) },
+		...regions.map((r) => ({ value: r.slug, label: r.name, hint: String(regionCounts.get(r.slug) ?? 0) }))
 	]);
 	const siteName = $derived(SITE_FILTERS.find((f) => f.key === siteKey)?.label ?? '');
 
@@ -332,6 +352,7 @@
 						value={statusKey}
 						onchange={(v) => set({ status: v === 'all' ? null : v, tab: null, id: null })}
 					/>
+					<SelectField id="listings-region" label="Region" variant="inline" size="sm" options={regionOptions} value={regionKey} onchange={(v) => set({ region: v === 'all' ? null : v, id: null })} />
 					<SelectField id="listings-site" label="On the site" variant="inline" size="sm" options={siteOptions} value={siteKey} onchange={(v) => set({ site: v === 'any' ? null : v, id: null })} />
 					<div class="min-w-0 flex-1 @3xl:w-72 @3xl:flex-none">
 						<label for="listings-q" class="sr-only">Search businesses</label>
@@ -348,7 +369,7 @@
 					<div class="@container">
 						<table class={table.table}>
 							<caption class="sr-only">
-								{plural(allRows.length, 'business', 'businesses')}, {statusName}{siteName ? `, ${siteName}` : ''}. Use the arrow keys to move between rows.
+								{plural(allRows.length, 'business', 'businesses')}, {statusName}{regionName ? `, ${regionName}` : ''}{siteName ? `, ${siteName}` : ''}. Use the arrow keys to move between rows.
 							</caption>
 							<thead>
 								<tr>
@@ -457,6 +478,11 @@
 					<EmptyState icon={Inbox} title="No businesses yet">
 						Add the first one in Intake, then work through them here.
 						{#snippet action()}<a href="/admin/intake" class={btn.secondary}>Go to Intake</a>{/snippet}
+					</EmptyState>
+				{:else if regionKey !== 'all' && !regionCounts.get(regionKey)}
+					<EmptyState icon={Inbox} title="No businesses in {regionName} yet">
+						Add one in Intake, or choose another region.
+						{#snippet action()}<button type="button" class={btn.secondary} onclick={() => set({ region: null, id: null })}>Show all regions</button>{/snippet}
 					</EmptyState>
 				{:else}
 					{#if siteKey !== 'any' && (statusKey === 'all' || counts[statusKey])}

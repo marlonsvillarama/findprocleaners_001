@@ -10,7 +10,7 @@ export async function GET({ url }) {
 	const q = (k) => url.searchParams.get(k) ?? '';
 	const excludeId = Number(q('exclude')) || null;
 	try {
-		return json(await findDuplicates({ name: q('name'), phone: q('phone'), website: q('website'), excludeId }));
+		return json(await findDuplicates({ name: q('name'), phone: q('phone'), mobile: q('mobile'), website: q('website'), excludeId }));
 	} catch {
 		return json({ exact: [], near: [] });
 	}

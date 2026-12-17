@@ -44,13 +44,15 @@
 	import { page } from '$app/state';
 	import StatusBadge from '$lib/components/admin/status-badge.svelte';
 	import SidePanel from '$lib/components/admin/side-panel.svelte';
+	import MarkdownField from '$lib/components/admin/markdown-field.svelte';
+	import ServicePicker from '$lib/components/admin/service-picker.svelte';
 	import RegionPicker from '$lib/components/admin/region-picker.svelte';
 	import ComboField from '$lib/components/search/combo-field.svelte';
 	import SelectField from '$lib/components/search/select-field.svelte';
 	import ProviderLogo from '$lib/components/provider/provider-logo.svelte';
 	import { crm } from '$lib/admin/store.svelte.js';
 	import { dateTime } from '$lib/admin/format.js';
-	import { BUSINESS_TYPES, DEFAULT_HOUSE_SCOPES, cleanHouseScopes, HOUSE_SCOPES, NOT_LISTING_REASONS, STATUSES, isFacebookUrl, isLive, readiness, tidyPhone, tidyWebsite } from '$lib/admin/intake-rules.js';
+	import { BUSINESS_TYPES, cleanHouseScopes, NOT_LISTING_REASONS, STATUSES, isFacebookUrl, isLive, readiness, tidyPhone, tidyWebsite } from '$lib/admin/intake-rules.js';
 	import { domainOf } from '$lib/data/business-match.js';
 	import { listQuery } from '$lib/admin/listing-filter.js';
 	import { btn, input, label, textarea } from '$lib/admin/ui.js';
@@ -64,7 +66,6 @@
 	import { imageSources } from '$lib/image-sources.js';
 	import { parseVideo, videoSource, youtubeThumb } from '$lib/data/video.js';
 	import { regions } from '$lib/data/regions.js';
-	import { services } from '$lib/data/services.js';
 	import { areaPhoneField, isAllRegions, regionPhoneKey } from '$lib/data/service-areas.js';
 	import { cn, listingHref } from '$lib/utils.js';
 
@@ -88,7 +89,7 @@
 	const FIELD_SECTION = { services: 'services', video_url: 'media', regions: 'regions', areas: 'regions', town: 'overview', faqs: 'faqs' };
 	const sectionOf = (field) => FIELD_SECTION[field] ?? (field.startsWith('area_phone::') ? 'regions' : field.startsWith('faq-') ? 'faqs' : 'overview');
 	const GROUPS = {
-		overview: ['name', 'contact_name', 'phone', 'email', 'website', 'facebook_url', 'maps_url', 'town', 'street', 'postcode', 'description', 'business_type', 'nzbn', 'free_quotes', 'jobs_completed'],
+		overview: ['name', 'contact_name', 'phone', 'mobile', 'email', 'website', 'facebook_url', 'maps_url', 'town', 'street', 'postcode', 'description', 'business_type', 'nzbn', 'free_quotes', 'jobs_completed'],
 		services: ['services', 'house_scopes'],
 		media: ['video_url'],
 		regions: ['regions', 'areas', 'area_phones']
@@ -102,6 +103,7 @@
 		name: d.name ?? '',
 		contact_name: d.contact_name ?? '',
 		phone: d.phone ?? '',
+		mobile: d.mobile ?? '',
 		email: d.email ?? '',
 		website: d.website ?? '',
 		facebook_url: d.facebook_url ?? '',
@@ -653,12 +655,6 @@
 	async function refresh() {
 		carry = dirty ? $state.snapshot(form) : null;
 		await invalidateAll();
-	}
-
-	/** Ticking House cleaning starts on Interior; unticking clears its choices. */
-	function houseTicked(on) {
-		if (!on) form.house_scopes = [];
-		else if (!form.house_scopes.length) form.house_scopes = [...DEFAULT_HOUSE_SCOPES];
 	}
 
 	function formData() {
@@ -1214,8 +1210,7 @@
 						<div class="grid gap-4">
 							{@render field('name', 'Business name')}
 							<div>
-								<label for="f-description" class={label}>About the business <span class="font-normal text-slate">(in their own words)</span></label>
-								<textarea id="f-description" rows="6" bind:value={form.description} class={textarea}></textarea>
+								<MarkdownField id="f-description" bind:value={form.description} />
 							</div>
 						</div>
 					{/snippet}
@@ -1228,6 +1223,11 @@
 								<label for="f-phone" class={label}>Phone</label>
 								<input id="f-phone" type="tel" inputmode="tel" bind:value={form.phone} use:phoneFormat onblur={() => (form.phone = tidyPhone(form.phone))} autocomplete="off" aria-invalid={errors.phone ? 'true' : undefined} aria-describedby={errors.phone ? 'f-phone-error' : undefined} class={cn(input, 'tabular-nums')} />
 								{@render err('phone')}
+							</div>
+							<div>
+								<label for="f-mobile" class={label}>Mobile</label>
+								<input id="f-mobile" type="tel" inputmode="tel" bind:value={form.mobile} use:phoneFormat onblur={() => (form.mobile = tidyPhone(form.mobile))} autocomplete="off" aria-invalid={errors.mobile ? 'true' : undefined} aria-describedby={errors.mobile ? 'f-mobile-error' : undefined} class={cn(input, 'tabular-nums')} />
+								{@render err('mobile')}
 							</div>
 							{@render field('email', 'Email', { type: 'email', spell: 'false' })}
 							{@render linkField('website', 'Website', websiteHref, 'Visit website')}
@@ -1399,44 +1399,7 @@
 			{@render err('services')}
 			<fieldset class="mt-5 max-w-2xl min-w-0">
 				<legend class="sr-only">Services</legend>
-				<ul class="grid grid-cols-1 gap-2">
-					{#each services as s (s.slug)}
-						{@const Icon = s.icon}
-						<li>
-							<label class="flex min-h-[3.25rem] cursor-pointer items-center gap-3 rounded-xl border border-border bg-white px-4 py-2.5 transition-colors select-none hover:border-slate/40 has-checked:border-teal has-checked:bg-mist has-focus-visible:ring-3 has-focus-visible:ring-teal/30">
-								<input
-									type="checkbox"
-									value={s.slug}
-									bind:group={form.services}
-									onchange={s.slug === 'house' ? (e) => houseTicked(e.currentTarget.checked) : undefined}
-									aria-controls={s.slug === 'house' ? 'house-scopes' : undefined}
-									class="size-4 shrink-0 accent-teal"
-								/>
-								<span class="grid size-9 shrink-0 place-items-center rounded-lg bg-mist text-teal"><Icon class="size-5" aria-hidden="true" /></span>
-								<span class="min-w-0">
-									<span class="block font-semibold text-navy">{s.label}</span>
-									<span class="block truncate text-sm text-slate">{s.intro}</span>
-								</span>
-							</label>
-							{#if s.slug === 'house' && form.services.includes('house')}
-								<fieldset id="house-scopes" class="mt-2 ml-6 min-w-0 border-l border-teal/40 pt-1 pb-1 pl-4 sm:ml-[5.75rem]">
-									<legend class="float-left mb-2 w-full text-sm font-semibold text-navy">Which parts?</legend>
-									<div class="clear-left flex flex-wrap gap-2">
-										{#each HOUSE_SCOPES as h (h.slug)}
-											<label class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-border bg-white px-3.5 text-[0.95rem] font-medium text-navy transition-colors select-none hover:border-slate/40 has-checked:border-teal has-checked:bg-mist has-focus-visible:ring-3 has-focus-visible:ring-teal/30">
-												<input type="checkbox" value={h.slug} bind:group={form.house_scopes} class="size-4 shrink-0 accent-teal" />
-												{h.label}
-											</label>
-										{/each}
-									</div>
-									{#if !form.house_scopes.length}
-										<p class="mt-2 text-sm text-slate">Choose at least one, or untick House cleaning. Saving with none chosen keeps Interior.</p>
-									{/if}
-								</fieldset>
-							{/if}
-						</li>
-					{/each}
-				</ul>
+				<ServicePicker bind:services={form.services} bind:houseScopes={form.house_scopes} />
 			</fieldset>
 		{:else if section === 'media'}
 			<p class="mt-1 text-[0.95rem] text-slate">Images save as soon as you add them. The video link saves with Save.</p>

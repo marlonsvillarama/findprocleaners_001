@@ -4,6 +4,7 @@
 	import ProviderLogo from '$lib/components/provider/provider-logo.svelte';
 	import Rating from '$lib/components/provider/rating.svelte';
 	import { listingOffers, services } from '$lib/data/services.js';
+	import { markdownText } from '$lib/data/markdown-text.js';
 	import { cn, formatPlace, listingHref } from '$lib/utils.js';
 
 	/** The business a form is about: shown under the h1 of the review and contact pages. */
@@ -36,7 +37,7 @@
 			<Rating value={l.rating_ave} count={l.review_count} />
 		</div>
 		{#if l.description}
-			<p class="line-clamp-2 text-[0.95rem] text-slate">{l.description}</p>
+			<p class="line-clamp-2 text-[0.95rem] text-slate">{markdownText(l.description)}</p>
 		{/if}
 	</div>
 </section>

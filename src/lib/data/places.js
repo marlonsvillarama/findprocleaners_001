@@ -8,8 +8,8 @@
  */
 import {
 	COUNTRY,
+	distanceKm,
 	NATIONWIDE,
-	nearbyTowns,
 	placeKey,
 	regions,
 	stripDiacritics,
@@ -160,17 +160,17 @@ export function regionHref(regionSlug, { near = '', postcode = '' } = {}) {
 	return `/cleaners/${regionSlug}${qs ? `?${qs}` : ''}`;
 }
 
-/** Towns to suggest from a place: the same region's towns, then the nearest ones. */
-export function nearbyPlaces(place, limit = 10) {
-	if (place.kind === 'country') return [];
-	const candidates = [
-		...(place.region?.towns ?? []),
-		...(place.kind === 'town' ? nearbyTowns(place.name, 8) : [])
-	];
-	const out = [];
-	for (const t of candidates) {
-		const p = byKey.get(placeKey(t.name));
-		if (p && p.slug !== place.slug && !out.includes(p)) out.push(p);
-	}
-	return out.slice(0, limit);
+/**
+ * Regions nearest to a region, by the shortest distance between any of their
+ * towns (so neighbours across a border come first): "Nearby regions".
+ */
+export function nearbyRegions(regionSlug, limit = 6) {
+	const from = regions.find((r) => r.slug === regionSlug);
+	if (!from) return [];
+	return regions
+		.filter((r) => r !== from)
+		.map((r) => ({ r, km: Math.min(...from.towns.flatMap((a) => r.towns.map((b) => distanceKm(a, b)))) }))
+		.sort((a, b) => a.km - b.km)
+		.slice(0, limit)
+		.map(({ r }) => bySlug.get(r.slug));
 }

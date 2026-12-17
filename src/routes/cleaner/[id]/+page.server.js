@@ -11,6 +11,7 @@ import {
 	withImage
 } from '$lib/server/listings.js';
 import { placeForListing, placeHref } from '$lib/data/places.js';
+import { renderMarkdown } from '$lib/data/markdown.js';
 import { NOT_FOUND, canonicalise, findListing, listingKey } from '$lib/server/listing-page.js';
 import { addSampleReviews, resortSample, sampleReviewsOn } from '$lib/server/sample-reviews.js';
 
@@ -99,13 +100,11 @@ export async function load({ params }) {
 		.filter((r) => r.review_text?.trim())
 		.sort((a, b) => String(b.review_timestamp ?? '').localeCompare(String(a.review_timestamp ?? '')));
 
-	// Breadcrumb: Home › Region › Town, from the hard-coded place registry.
-	// A business covering a whole region (no town) gets Home › Region.
+	// Breadcrumb: Home › Region (browsing is by region; the town only finds it).
 	const found = placeForListing(listing);
 	const place = found?.place ?? null;
 	const crumbs = [];
 	if (found) crumbs.push({ name: found.region.name, href: placeHref(found.region) });
-	if (place?.kind === 'town') crumbs.push({ name: place.name, href: placeHref(place) });
 
 	// Photos added in the CRM come with the listing; older ones live in fpc_listing_photos.
 	const own = listing.photo_sources.map((sources, i) => ({ id: `p${i}`, url: sources.src, caption: '', sources }));
@@ -113,6 +112,8 @@ export async function load({ params }) {
 
 	return {
 		listing,
+		// "About the business" is Markdown: rendered here, so the library stays on the server.
+		descriptionHtml: renderMarkdown(listing.description),
 		photos,
 		faqs,
 		categories: categoryAverages(listing.fpc_reviews),

@@ -51,5 +51,6 @@ export async function loadListingPage(params, suffix) {
 	if (err) console.error('listing', err.message);
 	if (!data) error(404, NOT_FOUND);
 	canonicalise(data, params, suffix);
-	return { listing: addSampleReviews(withImage(data)), place: placeForListing(data)?.place ?? null };
+	// Its region (browsing is by region): "Other cleaners in Wellington".
+	return { listing: addSampleReviews(withImage(data)), place: placeForListing(data)?.region ?? null };
 }

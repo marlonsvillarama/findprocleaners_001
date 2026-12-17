@@ -23,7 +23,7 @@ export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
  * Widths per kind of image.
  * main: the 112px and 256px search card squares, and the profile's row above
  *   the photos (150px tall, as wide as the image's shape needs: up to 2x for a wide logo).
- * photos: a 56px result thumbnail at 2x, and the 288px-tall gallery tile at 1x and 2x.
+ * photos: a 56px result thumbnail at 2x, and the 100px-tall profile strip tile (about 134px wide) at 1x and 2x.
  */
 export const KINDS = {
 	main: [128, 256, 384, 512, 768, 1024],

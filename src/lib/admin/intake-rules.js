@@ -111,7 +111,9 @@ export function checkContact(input) {
 	const values = {
 		name: String(input.name ?? '').trim().replace(/\s+/g, ' '),
 		phone: tidyPhone(input.phone ?? ''),
+		mobile: tidyPhone(input.mobile ?? ''),
 		website: tidyWebsite(input.website ?? ''),
+		facebook_url: String(input.facebook_url ?? '').trim(),
 		email: String(input.email ?? '').trim().toLowerCase(),
 		regions: cleanRegions(input.regions ?? []),
 		town: String(input.town ?? '').trim(),
@@ -135,10 +137,13 @@ export function checkContact(input) {
 	values.area_phones = phones.values;
 	Object.assign(errors, phones.errors);
 	if (values.phone && !normalisePhone(values.phone)) errors.phone = 'Enter a NZ phone number, like 021 555 0199.';
+	if (values.mobile && !normalisePhone(values.mobile)) errors.mobile = 'Enter a NZ phone number, like 021 555 0199.';
 	if (values.website && !domainOf(values.website)) errors.website = 'Enter a website address, like example.co.nz.';
+	if (values.facebook_url && !isFacebookUrl(values.facebook_url)) errors.facebook_url = 'Paste a link to their Facebook page.';
+	else if (values.facebook_url) values.facebook_url = tidyWebsite(values.facebook_url);
 	if (values.email && !EMAIL.test(values.email)) errors.email = 'Enter an email address, like name@example.co.nz.';
 	const anyTownPhone = Object.keys(values.area_phones).length > 0;
-	if (!values.phone && !anyTownPhone && !values.website && !values.email && !errors.phone) errors.phone = 'Add a phone number, website or email, so you can get in touch.';
+	if (!values.phone && !values.mobile && !anyTownPhone && !values.website && !values.facebook_url && !values.email && !errors.phone && !errors.mobile) errors.phone = 'Add a phone number, mobile, website, Facebook page or email, so you can get in touch.';
 	if (values.maps_url && !/^https?:\/\/\S+$/i.test(values.maps_url)) errors.maps_url = 'Paste the full link, starting with https://.';
 	return { values, errors, region: values.regions[0] ?? null };
 }
@@ -147,7 +152,7 @@ export function checkContact(input) {
 export function readiness(d) {
 	const checks = [
 		{ key: 'name', label: 'Business name', done: Boolean(d.name), required: true },
-		{ key: 'contact', label: 'Phone or email', done: Boolean(d.phone || d.email || Object.keys(d.area_phones ?? {}).length), required: true },
+		{ key: 'contact', label: 'Phone or email', done: Boolean(d.phone || d.mobile || d.email || Object.keys(d.area_phones ?? {}).length), required: true },
 		{ key: 'regions', label: 'At least one region', done: Boolean(d.regions?.length), required: true },
 		{ key: 'services', label: 'At least one service', done: Boolean(d.services?.length), required: true },
 		{ key: 'description', label: 'About the business, in their words', done: Boolean(d.description?.trim()), required: false },

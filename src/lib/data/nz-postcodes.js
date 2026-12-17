@@ -9,6 +9,8 @@
  * those are listed in EXCEPTIONS and checked first.
  */
 
+import { NATIONWIDE } from './regions.js';
+
 /** [from, to, region slug]: postcodes that differ from the range they sit in. */
 export const EXCEPTIONS = [
 	// South of Auckland, but in Waikato.
@@ -78,4 +80,21 @@ export function regionSlugForPostcode(value = '') {
 	if (!code) return null;
 	const n = Number(code);
 	return (EXCEPTIONS.find(within(n)) ?? RANGES.find(within(n)))?.[2] ?? null;
+}
+
+/** What a visitor typed in the postcode box, as digits only (8 at most, so "90210" stays five digits). */
+export function postcodeDigits(value = '') {
+	return String(value).replace(/\D/g, '').slice(0, 8);
+}
+
+/**
+ * Where the home search sends a postcode: its region's results, or the
+ * nationwide results with an error when it isn't a New Zealand postcode.
+ * `{ empty: true }` when nothing was typed.
+ */
+export function postcodeDestination(value = '') {
+	const code = postcodeDigits(value);
+	if (!code) return { empty: true };
+	const region = regionSlugForPostcode(code);
+	return { href: `/cleaners/${region ?? NATIONWIDE}?postcode=${code}`, region };
 }

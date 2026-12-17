@@ -16,11 +16,14 @@
 	import { cta, site } from '$lib/content/nz.js';
 	import { findService, listingOffers, services } from '$lib/data/services.js';
 	import { describeAreasServed } from '$lib/data/service-areas.js';
+	import { markdownText } from '$lib/data/markdown-text.js';
 	import { formatPlace, listingHref } from '$lib/utils.js';
 
 	let { data } = $props();
 
 	const l = $derived(data.listing);
+	// Their Markdown "About" as one line of plain text, for the meta description and structured data.
+	const aboutText = $derived(markdownText(l.description).replace(/\s+/g, ' '));
 	const place = $derived(formatPlace(l.city));
 	// Main image above the photo strip: 150px tall at most, left-aligned, as wide as its shape needs.
 	const mainImage = $derived.by(() => {
@@ -69,7 +72,7 @@
 			'@type': 'LocalBusiness',
 			name: l.name,
 			url: profileUrl,
-			...(l.description && { description: l.description }),
+			...(l.description && { description: aboutText }),
 			...(l.image_url && { image: l.image_url }),
 			...(place && {
 				address: {
@@ -146,7 +149,7 @@
 
 <Seo
 	title="{l.name}{place ? `, cleaner in ${place}` : ''}"
-	description={l.description ||
+	description={aboutText ||
 		`${l.name}: professional cleaning${place ? ` in ${place}` : ' in New Zealand'}. See services, reviews and contact details.`}
 	image={l.image_url || undefined}
 	card={l.image_url ? 'summary' : 'summary_large_image'}
@@ -246,8 +249,9 @@
 	<div class="container-page">
 		<section aria-labelledby="about-heading" class="mt-10 border-t border-border pt-10">
 			<h2 id="about-heading" class="text-2xl">About</h2>
-			{#if l.description}
-				<p class="mt-4 max-w-[70ch] text-lg whitespace-pre-line text-charcoal">{l.description}</p>
+			{#if data.descriptionHtml}
+				<!-- Their own words, written in Markdown; rendered (HTML escaped) on the server. -->
+				<div class="md-body mt-4 max-w-[70ch] text-lg text-charcoal">{@html data.descriptionHtml}</div>
 			{/if}
 			<dl class="mt-6 grid max-w-4xl gap-x-12 gap-y-6 sm:grid-cols-2">
 				<div class="sm:col-span-2">

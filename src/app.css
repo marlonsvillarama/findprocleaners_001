@@ -169,3 +169,59 @@
     text-decoration-color: currentColor;
   }
 }
+
+/* "About the business": the business's own words, written in Markdown.
+   Sized by the wrapper (text-lg on the profile, smaller in the CRM preview). */
+@layer components {
+  .md-body > * + * {
+    margin-top: 0.85em;
+  }
+  .md-body :where(h3, h4) {
+    color: var(--color-navy);
+    font-weight: 700;
+    line-height: 1.3;
+  }
+  .md-body h3 {
+    font-size: 1.15em;
+    margin-top: 1.4em;
+  }
+  .md-body h4 {
+    font-size: 1em;
+    margin-top: 1.2em;
+  }
+  .md-body > :first-child {
+    margin-top: 0;
+  }
+  .md-body :where(ul, ol) {
+    padding-left: 1.4em;
+  }
+  .md-body ul {
+    list-style: disc;
+  }
+  .md-body ol {
+    list-style: decimal;
+  }
+  .md-body li + li {
+    margin-top: 0.3em;
+  }
+  .md-body li::marker {
+    color: var(--color-teal);
+  }
+  .md-body strong {
+    font-weight: 600;
+    color: var(--color-navy);
+  }
+  .md-body a {
+    color: var(--color-teal);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .md-body a:hover {
+    color: var(--color-teal-dark);
+  }
+  .md-body blockquote {
+    border-left: 3px solid color-mix(in srgb, var(--color-teal) 35%, transparent);
+    padding-left: 1em;
+    color: var(--color-slate);
+  }
+}

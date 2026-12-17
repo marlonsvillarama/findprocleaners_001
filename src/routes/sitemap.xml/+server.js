@@ -50,7 +50,8 @@ export async function GET() {
 		const found = placeForListing(listing);
 		if (!found) unknownCities.add(listing.city);
 		const placesForListing = [country];
-		if (found) placesForListing.push(found.place, found.region);
+		// Region pages only: town URLs redirect to their region.
+		if (found) placesForListing.push(found.region);
 		const offered = services.filter((s) => listingOffers(listing.types, s));
 		for (const place of placesForListing) {
 			urls.add(placeHref(place));

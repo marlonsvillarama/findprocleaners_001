@@ -49,3 +49,27 @@ test('old status links fall back; the filter carries across', () => {
 	assert.equal(listQuery(new URLSearchParams('status=contacted&site=live&q=hutt&x=1')), '?status=contacted&site=live&q=hutt');
 	assert.equal(listQuery(new URLSearchParams('status=approved')), '');
 });
+
+test('region filter: a business shows under each of its regions', async () => {
+	const { regionKeyOf, listingRegionOf } = await import('./listing-filter.js');
+	const inRegions = [
+		{ id: 21, name: 'Kilo', status: 'new', regions: ['waikato', 'bay-of-plenty'] },
+		{ id: 22, name: 'Lima', status: 'new', regions: ['wellington'] },
+		{ id: 23, name: 'Mike', status: 'new', regions: [], region: 'waikato' }, // older entry
+		{ id: 24, name: 'November', status: 'new', regions: [] }
+	];
+	const pick = (q) => filterDrafts(inRegions, new URLSearchParams(q), new Map()).map((d) => d.name);
+	assert.deepEqual(pick('region=waikato'), ['Kilo', 'Mike']);
+	assert.deepEqual(pick('region=bay-of-plenty'), ['Kilo']);
+	assert.deepEqual(pick('region=wellington'), ['Lima']);
+	assert.deepEqual(pick('region=nowhere'), ['Kilo', 'Lima', 'Mike', 'November']); // unknown: all regions
+	assert.equal(regionKeyOf(new URLSearchParams('region=otago')), 'otago');
+	assert.equal(regionKeyOf(new URLSearchParams('region=Otago!')), 'all');
+	assert.equal(listingRegionOf({ city: 'Lower Hutt' }), 'wellington');
+	assert.equal(listingRegionOf({ city: '' }), null);
+});
+
+test('region is carried to the business page and back', () => {
+	assert.equal(listQuery(new URLSearchParams('region=otago&status=contacted&q=x')), '?status=contacted&region=otago&q=x');
+	assert.equal(listQuery(new URLSearchParams('region=bogus')), '');
+});

@@ -1,4 +1,5 @@
 <script>
+	import CircleAlert from '@lucide/svelte/icons/circle-alert';
 	import Search from '@lucide/svelte/icons/search';
 
 	import ProviderCard from '$lib/components/provider/provider-card.svelte';
@@ -84,7 +85,9 @@
 	);
 
 	// Only the unfiltered first page of a place with results is indexed (not "near" or postcode views).
-	const noindex = $derived(data.total === 0 || filtered || data.page > 1 || Boolean(data.near || data.postcode));
+	const noindex = $derived(
+		data.total === 0 || filtered || data.page > 1 || Boolean(data.near || data.postcode || data.badPostcode)
+	);
 	const canonical = $derived(data.page > 1 ? `${pageUrl}?page=${data.page}` : pageUrl);
 
 	const jsonLd = $derived([
@@ -151,19 +154,9 @@
 			{#key data.place.slug + (data.service?.slug ?? '')}
 				<SearchBar
 					variant="compact"
-					initialRegion={data.place.kind === 'country'
-						? `All of ${placeLabel}`
-						: data.place.kind === 'region'
-							? placeLabel
-							: (data.region?.name ?? '')}
-					initialDistrict={data.place.kind === 'town'
-						? placeLabel
-						: data.place.kind === 'region'
-							? `All of ${placeLabel}`
-							: ''}
+					initialRegion={data.place.kind === 'country' ? `All of ${placeLabel}` : placeLabel}
 					initialService={data.service?.slug ?? ''}
-					currentRegion={data.place.kind === 'town' ? (data.region?.slug ?? '') : data.place.slug}
-					currentDistrict={data.place.slug}
+					currentRegion={data.place.slug}
 					currentService={data.service?.slug ?? ''}
 				/>
 			{/key}
@@ -174,6 +167,15 @@
 <div class="bg-cloud">
 	<div class="container-page py-8 sm:py-10">
 		<section aria-labelledby="results-count">
+			{#if data.badPostcode}
+				<div
+					role="alert"
+					class="mb-6 flex items-start gap-3 rounded-xl border border-destructive/25 bg-white p-4 text-charcoal sm:p-5"
+				>
+					<CircleAlert class="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden="true" />
+					<p class="max-w-[70ch] font-medium">{empty.badPostcode(data.badPostcode.code)}</p>
+				</div>
+			{/if}
 			{#if data.service?.intro}
 				<aside
 					aria-label="About {data.service.heading.toLowerCase()}"
@@ -256,7 +258,7 @@
 	</div>
 </div>
 
-<!-- Where to go next: this place's other services, then nearby places. Plain link lists, as in Browse by region. -->
+<!-- Where to go next: this place's other services, then nearby regions. Plain link lists, as in Browse by region. -->
 <section aria-label="More ways to browse" class="bg-white py-10 sm:py-12">
 	<div class="container-page grid gap-10 md:grid-cols-2">
 		{#if otherServices.length}
@@ -284,13 +286,11 @@
 						<li><a href={placeHref(region.slug, data.service)} class={linkClass}>{region.name}</a></li>
 					{/each}
 				</ul>
-			{:else if data.nearby.towns.length}
-				<h2 class="mb-3 text-xl">
-					{data.place.kind === 'region' ? `Towns in ${placeLabel}` : `Near ${placeLabel}`}
-				</h2>
+			{:else if data.nearby.regions.length}
+				<h2 class="mb-3 text-xl">{serviceLabel ? `${serviceLabel} in nearby regions` : 'Nearby regions'}</h2>
 				<ul class="grid gap-x-8 sm:grid-cols-2">
-					{#each data.nearby.towns as town (town.slug)}
-						<li><a href={placeHref(town.slug, data.service)} class={linkClass}>{town.name}</a></li>
+					{#each data.nearby.regions as region (region.slug)}
+						<li><a href={placeHref(region.slug, data.service)} class={linkClass}>{region.name}</a></li>
 					{/each}
 				</ul>
 			{/if}

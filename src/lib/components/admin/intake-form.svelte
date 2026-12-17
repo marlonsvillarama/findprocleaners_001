@@ -11,26 +11,29 @@
 	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
+	import MarkdownField from '$lib/components/admin/markdown-field.svelte';
 	import RegionPicker from '$lib/components/admin/region-picker.svelte';
+	import ServicePicker from '$lib/components/admin/service-picker.svelte';
 	import { crm } from '$lib/admin/store.svelte.js';
-	import { STATUSES, checkContact, tidyPhone, tidyWebsite } from '$lib/admin/intake-rules.js';
-	import { btn, input, label, textarea } from '$lib/admin/ui.js';
+	import { STATUSES, checkContact, isFacebookUrl, tidyPhone, tidyWebsite } from '$lib/admin/intake-rules.js';
+	import { btn, input, label } from '$lib/admin/ui.js';
 	import { phoneFormat } from '$lib/admin/phone-format.js';
-	import { serviceData } from '$lib/data/services-data.js';
 	import { cn } from '$lib/utils.js';
 
 	let { disabled = false, onopen = () => {}, onadded = () => {}, onremoved = () => {} } = $props();
 
 	let name = $state('');
 	let phone = $state('');
+	let mobile = $state('');
 	let website = $state('');
+	let facebook = $state('');
 	let email = $state('');
 	let description = $state('');
 	let regionSlugs = $state([]);
 	let areas = $state([]);
 	let areaPhones = $state({});
 	let services = $state([]);
-	let mapsUrl = $state('');
+	let houseScopes = $state([]);
 	let note = $state('');
 	let errors = $state({});
 	let busy = $state(false);
@@ -44,7 +47,7 @@
 		clearTimeout(timer);
 		timer = setTimeout(async () => {
 			const mine = ++seq;
-			const q = new URLSearchParams({ name, phone, website });
+			const q = new URLSearchParams({ name, phone, mobile, website });
 			try {
 				const res = await fetch(`/admin/intake/check?${q}`);
 				if (mine === seq && res.ok) dupes = await res.json();
@@ -62,18 +65,19 @@
 	}
 
 	function reset() {
-		name = phone = website = email = description = mapsUrl = note = '';
+		name = phone = mobile = website = facebook = email = description = note = '';
 		regionSlugs = [];
 		areas = [];
 		areaPhones = {};
 		services = [];
+		houseScopes = [];
 		errors = {};
 		dupes = { exact: [], near: [] };
 	}
 
 	async function focusFirstError() {
 		await tick();
-		const first = ['name', 'phone', 'website', 'maps_url', 'email'].find((f) => errors[f]);
+		const first = ['name', 'phone', 'mobile', 'email', 'website', 'facebook_url'].find((f) => errors[f]);
 		if (first) return document.getElementById(`intake-${first}`)?.focus();
 		if (errors.regions) return document.getElementById('intake-regions-all')?.focus();
 		// A region or town number: its own field when it has one, else the town's chip.
@@ -85,7 +89,7 @@
 
 	/** Same checks as the server, so most mistakes show before a round trip. */
 	function submit({ cancel }) {
-		const local = checkContact({ name, phone, website, email, regions: regionSlugs, areas, area_phones: areaPhones, services, maps_url: mapsUrl });
+		const local = checkContact({ name, phone, mobile, website, facebook_url: facebook, email, regions: regionSlugs, areas, area_phones: areaPhones, services });
 		if (Object.keys(local.errors).length) {
 			errors = local.errors;
 			cancel();
@@ -146,7 +150,8 @@
 {/snippet}
 
 <form method="POST" action="?/add" use:enhance={submit} novalidate aria-labelledby="intake-form-heading" class="@container grid gap-6">
-	<!-- Wide: Name (two columns) and Phone; Website, Map link, Email; Note. -->
+	<!-- Wide: Name (two columns) and Phone; Mobile, Email, Website; Facebook page; About; Note.
+	     Map link is hidden for now (the business page still has it). -->
 	<div class="grid gap-4 @xl:grid-cols-2 @4xl:grid-cols-3">
 	<div class="@4xl:col-span-2">
 		<label for="intake-name" class={label}>Business name</label>
@@ -194,43 +199,24 @@
 			{@render dupe('phone')}
 		</div>
 		<div>
-			<label for="intake-website" class={label}>Website</label>
+			<label for="intake-mobile" class={label}>Mobile</label>
 			<input
-				id="intake-website"
-				name="website"
-				inputmode="url"
-				bind:value={website}
-				oninput={() => (clearError('website'), checkDupes())}
-				onblur={() => (website = tidyWebsite(website))}
+				id="intake-mobile"
+				name="mobile"
+				type="tel"
+				inputmode="tel"
+				bind:value={mobile}
+				use:phoneFormat
+				oninput={() => (clearError('mobile'), checkDupes())}
+				onblur={() => (mobile = tidyPhone(mobile))}
 				autocomplete="off"
-				spellcheck="false"
 				{disabled}
-				aria-invalid={errors.website ? 'true' : undefined}
-				aria-describedby={fieldError('website')}
-				class={input}
+				aria-invalid={errors.mobile ? 'true' : undefined}
+				aria-describedby={fieldError('mobile')}
+				class={cn(input, 'tabular-nums')}
 			/>
-			{@render message('website')}
-			{@render dupe('website')}
-		</div>
-	</div>
-
-	<div class="contents">
-		<div>
-			<label for="intake-maps_url" class={label}>Map link <span class="font-normal text-slate">(only you see it)</span></label>
-			<input
-				id="intake-maps_url"
-				name="maps_url"
-				inputmode="url"
-				bind:value={mapsUrl}
-				oninput={() => clearError('maps_url')}
-				autocomplete="off"
-				spellcheck="false"
-				{disabled}
-				aria-invalid={errors.maps_url ? 'true' : undefined}
-				aria-describedby={fieldError('maps_url')}
-				class={input}
-			/>
-			{@render message('maps_url')}
+			{@render message('mobile')}
+			{@render dupe('mobile')}
 		</div>
 		<div>
 			<label for="intake-email" class={label}>Email <span class="font-normal text-slate">(if shown)</span></label>
@@ -249,11 +235,47 @@
 			/>
 			{@render message('email')}
 		</div>
+		<div>
+			<label for="intake-website" class={label}>Website</label>
+			<input
+				id="intake-website"
+				name="website"
+				inputmode="url"
+				bind:value={website}
+				oninput={() => (clearError('website'), checkDupes())}
+				onblur={() => (website = tidyWebsite(website))}
+				autocomplete="off"
+				spellcheck="false"
+				{disabled}
+				aria-invalid={errors.website ? 'true' : undefined}
+				aria-describedby={fieldError('website')}
+				class={input}
+			/>
+			{@render message('website')}
+			{@render dupe('website')}
+		</div>
+		<div>
+			<label for="intake-facebook_url" class={label}>Facebook page</label>
+			<input
+				id="intake-facebook_url"
+				name="facebook_url"
+				inputmode="url"
+				bind:value={facebook}
+				oninput={() => clearError('facebook_url')}
+				onblur={() => (facebook = isFacebookUrl(facebook) ? tidyWebsite(facebook) : facebook.trim())}
+				autocomplete="off"
+				spellcheck="false"
+				{disabled}
+				aria-invalid={errors.facebook_url ? 'true' : undefined}
+				aria-describedby={fieldError('facebook_url')}
+				class={input}
+			/>
+			{@render message('facebook_url')}
+		</div>
 	</div>
 
 	<div class="@xl:col-span-2 @4xl:col-span-3">
-		<label for="intake-description" class={label}>About the business <span class="font-normal text-slate">(in their own words)</span></label>
-		<textarea id="intake-description" name="description" rows="4" bind:value={description} {disabled} class={textarea}></textarea>
+		<MarkdownField id="intake-description" name="description" rows={5} bind:value={description} {disabled} />
 	</div>
 
 	<div class="@xl:col-span-2 @4xl:col-span-3">
@@ -262,18 +284,9 @@
 	</div>
 	</div>
 
-	<fieldset {disabled}>
+	<fieldset {disabled} class="max-w-2xl min-w-0">
 		<legend class={label}>Services <span class="font-normal text-slate">(any you can see)</span></legend>
-		<div class="flex flex-wrap gap-1.5">
-			{#each serviceData as s (s.slug)}
-				<label
-					class="relative inline-flex h-8 cursor-pointer items-center rounded-lg border border-input bg-white px-3 text-sm font-medium text-navy transition-colors select-none hover:border-slate/50 has-checked:border-teal has-checked:bg-mist has-checked:text-teal-dark has-focus-visible:ring-3 has-focus-visible:ring-teal/30"
-				>
-					<input type="checkbox" name="services" value={s.slug} bind:group={services} class="sr-only" />
-					{s.label}
-				</label>
-			{/each}
-		</div>
+		<ServicePicker id="intake-services" named bind:services bind:houseScopes {disabled} />
 	</fieldset>
 
 	<RegionPicker

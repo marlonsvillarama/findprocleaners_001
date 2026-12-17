@@ -313,7 +313,7 @@ export function findTown(name = '') {
 	return null;
 }
 
-function distanceKm(a, b) {
+export function distanceKm(a, b) {
 	const rad = (d) => (d * Math.PI) / 180;
 	const dLat = rad(b.lat - a.lat);
 	const dLng = rad(b.lng - a.lng);

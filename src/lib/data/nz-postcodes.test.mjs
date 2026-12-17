@@ -1,7 +1,7 @@
 // node --test src/lib/data/nz-postcodes.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { EXCEPTIONS, RANGES, cleanPostcode, regionSlugForPostcode } from './nz-postcodes.js';
+import { EXCEPTIONS, RANGES, cleanPostcode, postcodeDestination, postcodeDigits, regionSlugForPostcode } from './nz-postcodes.js';
 import { regions } from './regions.js';
 
 const KNOWN = {
@@ -49,4 +49,20 @@ test('only four digits count as a postcode', () => {
 	assert.equal(cleanPostcode('Lower Hutt'), '');
 	assert.equal(regionSlugForPostcode('0050'), null);
 	assert.equal(regionSlugForPostcode('abcd'), null);
+});
+
+test('postcodeDigits keeps digits only, at most 8', () => {
+	assert.equal(postcodeDigits(' 60-11a'), '6011');
+	assert.equal(postcodeDigits('Lower Hutt'), '');
+	assert.equal(postcodeDigits('1234567890'), '12345678');
+});
+
+test('postcodeDestination: region for an NZ postcode, nationwide error page otherwise', () => {
+	assert.deepEqual(postcodeDestination('6011'), { href: '/cleaners/wellington?postcode=6011', region: 'wellington' });
+	assert.equal(postcodeDestination('2121').href, '/cleaners/waikato?postcode=2121');
+	assert.deepEqual(postcodeDestination('90210'), { href: '/cleaners/new-zealand?postcode=90210', region: null });
+	assert.equal(postcodeDestination('0001').href, '/cleaners/new-zealand?postcode=0001');
+	assert.equal(postcodeDestination('601').href, '/cleaners/new-zealand?postcode=601');
+	assert.deepEqual(postcodeDestination(''), { empty: true });
+	assert.deepEqual(postcodeDestination('abc'), { empty: true });
 });

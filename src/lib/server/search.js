@@ -2,9 +2,9 @@ import { error, redirect } from '@sveltejs/kit';
 import { supabase } from '$lib/supabaseClient';
 import { LISTING_FIELDS, REVIEW_FIELDS, applyFilters, withImage } from '$lib/server/listings.js';
 import { findServiceByPath, findService, services } from '$lib/data/services.js';
-import { nearbyPlaces, placeHref, placeSlug, resolvePlace } from '$lib/data/places.js';
+import { findPlace, nearbyRegions, placeHref, placeSlug, resolvePlace } from '$lib/data/places.js';
 import { sortNearest, townInRegion } from '$lib/data/nearest.js';
-import { cleanPostcode, regionSlugForPostcode } from '$lib/data/nz-postcodes.js';
+import { cleanPostcode, postcodeDestination, postcodeDigits, regionSlugForPostcode } from '$lib/data/nz-postcodes.js';
 import { addSampleReviews, resortSample } from '$lib/server/sample-reviews.js';
 
 const PAGE_SIZE = 20;
@@ -61,16 +61,34 @@ function readPostcode(url, place) {
 }
 
 /**
+ * `?postcode=` on the nationwide page: the home search sends postcodes it
+ * couldn't place here. An NZ postcode after all goes to its region; anything
+ * else is shown as an error ({ code }), or null when there's no postcode.
+ */
+function readBadPostcode(url, place) {
+	if (place.kind !== 'country' || !url.searchParams.has('postcode')) return null;
+	const to = postcodeDestination(url.searchParams.get('postcode') ?? '');
+	if (to.region) redirect(302, to.href);
+	return { code: postcodeDigits(url.searchParams.get('postcode') ?? '') };
+}
+
+/**
  * Canonical URL for a place (+ service), keeping the query params that still
  * mean something (sort, types, page). Used for redirects from loose slugs and
  * from the legacy /search/{slug}?service= URLs.
  */
 export function canonicalHref(place, service, url) {
+	// Browsing is by region: a town's page is its region, with that town's cleaners first.
+	if (place.kind === 'town') {
+		const withNear = new URL(url);
+		withNear.searchParams.set('near', place.slug);
+		return canonicalHref(findPlace(place.region.slug), service, withNear);
+	}
 	const next = new URLSearchParams();
 	// near and postcode are checked against the place when the page loads.
 	for (const key of ['near', 'postcode']) {
 		const v = url.searchParams.get(key);
-		if (v && place.kind === 'region') next.set(key, v);
+		if (v && (place.kind === 'region' || (key === 'postcode' && place.kind === 'country'))) next.set(key, v);
 	}
 	const sort = readSort(url, next.has('near'));
 	if (sort && sort !== 'rating') next.set('sort', sort);
@@ -144,10 +162,10 @@ async function getServiceCounts(names) {
 	return counts.filter((s) => s.count > 0);
 }
 
-async function getNearbyListings(towns, types) {
-	if (!towns.length) return [];
+async function getNearbyListings(near, types) {
+	if (!near.length) return [];
 	const { data, error: err } = await applyFilters(searchable(`${LISTING_FIELDS}, description, ${REVIEW_FIELDS}`), {
-		places: towns.flatMap((t) => t.names),
+		places: near.flatMap((p) => p.names),
 		types
 	})
 		.order('rating_ave', { ascending: false, nullsFirst: false })
@@ -172,13 +190,14 @@ export async function loadResults({ params, url }) {
 
 	// Legacy `?service=carpet` on a place page moves to its own path.
 	const legacyService = !service && findService(url.searchParams.get('service') ?? '');
-	if (place.slug !== params.place || legacyService || (service && service.path !== params.service)) {
+	if (place.kind === 'town' || place.slug !== params.place || legacyService || (service && service.path !== params.service)) {
 		redirect(301, canonicalHref(place, service ?? legacyService ?? null, url));
 	}
 
 	const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
 	const near = readNear(url, place);
 	const postcode = readPostcode(url, place);
+	const badPostcode = readBadPostcode(url, place);
 	// With a town to be near, nearest first is the default.
 	const sort = readSort(url, near) || (near ? 'nearest' : 'rating');
 	const filterTypes = readTypes(url);
@@ -197,8 +216,9 @@ export async function loadResults({ params, url }) {
 		redirect(302, `${next.pathname}${next.search}`);
 	}
 
-	const nearby = nearbyPlaces(place);
-	const nearbyListings = total === 0 ? await getNearbyListings(nearby.slice(0, 8), types) : [];
+	// Neighbouring regions: linked at the bottom, and searched when this one has no one yet.
+	const nearby = place.kind === 'region' ? nearbyRegions(place.slug) : [];
+	const nearbyListings = total === 0 ? await getNearbyListings(nearby.slice(0, 3), types) : [];
 
 	return {
 		place: { name: place.name, slug: place.slug, kind: place.kind },
@@ -215,6 +235,7 @@ export async function loadResults({ params, url }) {
 		sort,
 		near: near ? { name: near.name, slug: placeSlug(near.name) } : null,
 		postcode,
+		badPostcode,
 		page,
 		pageCount,
 		pageSize: PAGE_SIZE,
@@ -226,7 +247,7 @@ export async function loadResults({ params, url }) {
 			count: s.count
 		})),
 		nearby: {
-			towns: nearby.map((p) => ({ name: p.name, slug: p.slug })),
+			regions: nearby.map((p) => ({ name: p.name, slug: p.slug })),
 			listings: nearbyListings
 		}
 	};

@@ -6,6 +6,7 @@
 	import Images from '@lucide/svelte/icons/images';
 	import Play from '@lucide/svelte/icons/play';
 	import MessageSquare from '@lucide/svelte/icons/message-square';
+	import { markdownText } from '$lib/data/markdown-text.js';
 	import { formatPlace, listingHref } from '$lib/utils.js';
 	import { trackCleaner } from '$lib/track.js';
 
@@ -42,7 +43,7 @@
 	const headingId = $derived(`provider-${listing.id}`);
 	const tag = $derived(`h${headingLevel}`);
 	// The business's own words ("About the business"), two lines on a row.
-	const about = $derived(listing.description?.trim() ?? '');
+	const about = $derived(markdownText(listing.description));
 	// Media strip: the video first, then work photos (5 from sm up, 3 on phones).
 	const photoCount = $derived(listing.photo_sources?.length ?? 0);
 	const video = $derived(listing.video ?? null);

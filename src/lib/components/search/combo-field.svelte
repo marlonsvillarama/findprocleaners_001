@@ -41,6 +41,10 @@
 		/** Greyed out and closed, e.g. a district before a region is chosen. */
 		disabled = false,
 		limit = 8,
+		/** Passed to the input, e.g. 'numeric' and 'postal-code' for a postcode box. */
+		inputmode = undefined,
+		autocomplete = 'off',
+		maxlength = undefined,
 		class: className = ''
 	} = $props();
 
@@ -167,7 +171,9 @@
 				{id}
 				type="text"
 				role="combobox"
-				autocomplete="off"
+				{autocomplete}
+				{inputmode}
+				{maxlength}
 				spellcheck="false"
 				aria-autocomplete="list"
 				aria-expanded={open && !disabled && filtered.length > 0}

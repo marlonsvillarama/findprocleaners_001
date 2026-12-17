@@ -1,6 +1,5 @@
 <script>
 	import { goto } from '$app/navigation';
-	import Building2 from '@lucide/svelte/icons/building-2';
 	import LayoutGrid from '@lucide/svelte/icons/layout-grid';
 	import MapPin from '@lucide/svelte/icons/map-pin';
 	import Search from '@lucide/svelte/icons/search';
@@ -8,28 +7,26 @@
 	import ComboField from './combo-field.svelte';
 	import { empty, cta } from '$lib/content/nz.js';
 	import { regions, placeKey } from '$lib/data/regions.js';
-	import { country, placeForCity, placeHref, regionHref } from '$lib/data/places.js';
-	import { cleanPostcode, regionSlugForPostcode } from '$lib/data/nz-postcodes.js';
+	import { country, placeForCity, placeHref } from '$lib/data/places.js';
+	import { cleanPostcode, postcodeDestination, postcodeDigits, regionSlugForPostcode } from '$lib/data/nz-postcodes.js';
 	import { services, findService } from '$lib/data/services.js';
 	import { cn } from '$lib/utils.js';
 
 	/**
 	 * Two shapes:
-	 *  - pill (home page and other "start a search" spots): one field, postcode
-	 *    or town. A town lands on its region with that town's cleaners first
-	 *    (?near=), a postcode on its region (?postcode=), a region on its page.
-	 *  - compact (sticky bar on results): Region -> Town or city -> Service.
-	 *    The town list follows the chosen region; typing a town fills in both.
+	 *  - pill (home page and other "start a search" spots): one field, a
+	 *    postcode. An NZ postcode lands on its region (?postcode=); anything
+	 *    else on the nationwide results, which explain the postcode wasn't found.
+	 *  - compact (sticky bar on results): Region -> Service. Browsing is by
+	 *    region; a town typed into Region goes to its region's page.
 	 */
 	let {
 		/** 'pill' (hero and light pages) or 'compact' (sticky results bar). */
 		variant = 'pill',
 		initialRegion = '',
-		initialDistrict = '',
 		initialService = '',
 		/** Slugs of the page being shown (compact bar): marked in the lists. */
 		currentRegion = '',
-		currentDistrict = '',
 		currentService = '',
 		class: className = ''
 	} = $props();
@@ -42,11 +39,8 @@
 	// svelte-ignore state_referenced_locally
 	let regionText = $state(initialRegion ?? '');
 	// svelte-ignore state_referenced_locally
-	let districtText = $state(initialDistrict ?? '');
-	// svelte-ignore state_referenced_locally
 	let serviceText = $state(findService(initialService)?.label ?? initialService ?? '');
 	let regionError = $state('');
-	let districtError = $state('');
 	let serviceError = $state('');
 
 	const allOf = (name) => `All of ${name}`;
@@ -63,7 +57,7 @@
 			.filter(({ place }) => place && place.kind === 'town');
 	}
 
-	// While typing in Region, towns match too: picking one fills Region and District.
+	// Towns aren't offered, but one typed into Region still finds its region.
 	const townSuggestions = regions.flatMap((r) =>
 		townsOf(r).map(({ town, place }) => ({
 			label: town.name,
@@ -84,31 +78,8 @@
 		const region = regions.find((r) => r.slug === regionSlugForPostcode(code));
 		return code && region ? { label: code, hint: `${region.name} region`, key: `postcode-${code}`, postcode: code, region } : null;
 	});
-	const regionChoices = $derived([...(postcodeOption ? [postcodeOption] : []), ...regionBrowse, ...townSuggestions]);
-
-	/** The region the Region field names exactly (country counts, for the results bar). */
-	const selectedRegion = $derived.by(() => {
-		const k = placeKey(regionText);
-		if (!k) return null;
-		if (compact && k === placeKey(countryOption.label)) return { country: true };
-		return regionOptions.find((o) => placeKey(o.label) === k)?.region ?? null;
-	});
-	const districtDisabled = $derived(!selectedRegion || !!selectedRegion.country);
-
-	const districtOptions = $derived(
-		selectedRegion && !selectedRegion.country
-			? townsOf(selectedRegion).map(({ town, place }) => ({
-					label: town.name,
-					also: town.aliases,
-					slug: place.slug,
-					key: place.slug
-				}))
-			: []
-	);
-	const districtAll = $derived(
-		selectedRegion && !selectedRegion.country
-			? [{ label: allOf(selectedRegion.name), slug: selectedRegion.slug, key: selectedRegion.slug }]
-			: []
+	const regionChoices = $derived(
+		compact ? regionBrowse : postcodeOption ? [postcodeOption] : []
 	);
 
 	// On a service page, a shortcut back to every cleaner in the place.
@@ -138,53 +109,25 @@
 		);
 	}
 
-	/** Pill: where "postcode or town" points, as { href } or { error }. */
+	/** Pill: where the postcode points, as { href } or { error } (nothing typed). */
 	function whereTo() {
-		const text = regionText.trim();
-		if (!text) return { error: empty.missingWhere };
-		if (/^\d+$/.test(text)) {
-			const slug = regionSlugForPostcode(text);
-			return slug ? { href: regionHref(slug, { postcode: cleanPostcode(text) }) } : { error: empty.unknownPostcode(text) };
-		}
-		const hit = match([...regionOptions, ...townSuggestions], text);
-		if (!hit) return { error: empty.unknownWhere(text) };
-		// A region (including Auckland or Wellington typed as a town) is its page; a town is its region, nearest first.
-		return hit.key.startsWith('town-') ? { href: regionHref(hit.region.slug, { near: hit.slug }) } : { href: placeHref(hit.slug) };
+		const to = postcodeDestination(regionText);
+		return to.empty ? { error: empty.missingWhere } : { href: to.href };
 	}
 
 	/** Where the fields point: a page slug, or an error to show. */
 	function destination() {
 		if (!regionText.trim()) return { field: 'region', error: empty.missingPlace };
-
 		const regionHit = match(compact ? [countryOption, ...regionOptions] : regionOptions, regionText);
-		if (!regionHit) {
-			// A town typed into Region goes straight to its page.
-			const town = match(townSuggestions, regionText);
-			return town
-				? { slug: town.slug }
-				: { field: 'region', error: empty.unknownPlace(regionText.trim()) };
-		}
-		if (!regionHit.region) return { slug: regionHit.slug }; // All of New Zealand
-
-		const district = districtText.trim();
-		if (!district || placeKey(district) === placeKey(allOf(regionHit.region.name))) {
-			return { slug: regionHit.slug };
-		}
-		const towns = townsOf(regionHit.region).map(({ town, place }) => ({
-			label: town.name,
-			also: town.aliases,
-			slug: place.slug
-		}));
-		const town = match(towns, district);
-		return town
-			? { slug: town.slug }
-			: { field: 'district', error: empty.unknownDistrict(regionHit.region.name) };
+		if (regionHit) return { slug: regionHit.slug };
+		// A town typed into Region goes to its region's page.
+		const town = match(townSuggestions, regionText);
+		return town ? { slug: town.region.slug } : { field: 'region', error: empty.unknownPlace(regionText.trim()) };
 	}
 
 	function submit(e) {
 		e?.preventDefault();
 		regionError = '';
-		districtError = '';
 		serviceError = '';
 
 		if (!compact) {
@@ -202,26 +145,16 @@
 
 		const to = destination();
 		if (to.field === 'region') regionError = to.error;
-		if (to.field === 'district') districtError = to.error;
 		if (to.error || serviceError) {
-			const first = regionError ? 'region' : districtError ? 'district' : 'service';
+			const first = regionError ? 'region' : 'service';
 			document.getElementById(`${idPrefix}-${first}`)?.focus();
 			return;
 		}
 		goto(placeHref(to.slug, service));
 	}
 
-	function pickedRegion(option) {
-		// Pill: a pick from the list goes straight to its results.
-		if (!compact) return submit();
-		if (option.key.startsWith('town-')) {
-			// A town suggestion: fill in its region and the town.
-			regionText = option.region.name;
-			districtText = option.label;
-		} else {
-			districtText = '';
-		}
-		districtError = '';
+	/** A pick from the Region list goes straight to its results. */
+	function pickedRegion() {
 		submit();
 	}
 
@@ -243,24 +176,27 @@
 		novalidate
 		class={cn(
 			compact
-				? 'grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-start lg:grid-cols-[1fr_1fr_1fr_auto]'
+				? 'grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-start'
 				: 'grid gap-3 rounded-2xl bg-white p-4 shadow-[0_8px_30px_rgb(27_42_65/0.12)] ring-1 ring-navy/10 sm:flex sm:items-center sm:gap-0 sm:rounded-full sm:py-2 sm:pr-2 sm:pl-2'
 		)}
 	>
 		<ComboField
 			id="{idPrefix}-region"
-			label={compact ? 'Region' : 'Postcode or town'}
-			placeholder={compact ? 'Choose a region' : 'e.g. 6011 or Lower Hutt'}
+			label={compact ? 'Region' : 'Your postcode'}
+			placeholder={compact ? 'Choose a region' : 'e.g. 6011'}
+			inputmode={compact ? undefined : 'numeric'}
+			autocomplete={compact ? 'off' : 'postal-code'}
+			maxlength={compact ? undefined : 8}
 			icon={MapPin}
 			bind:value={regionText}
 			options={regionChoices}
-			emptyOptions={regionBrowse}
+			emptyOptions={compact ? regionBrowse : []}
 			current={currentRegion}
 			onselect={pickedRegion}
 			oninput={() => {
+				// Pill: a postcode box, so digits only.
+				if (!compact) regionText = postcodeDigits(regionText);
 				regionError = '';
-				districtText = '';
-				districtError = '';
 			}}
 			error={regionError}
 			describedBy={!compact && regionError ? regionErrorId : undefined}
@@ -268,25 +204,9 @@
 			class={compact ? '' : segmentClass}
 		/>
 
-		<!-- Town and service: only in the results bar. The hero and other pill bars
-		     ask for one thing, a postcode or town (see whereTo). -->
+		<!-- Service: only in the results bar. The hero and other pill bars ask for
+		     one thing, a postcode (see whereTo). -->
 		{#if compact}
-			<ComboField
-				id="{idPrefix}-district"
-				label="Town or city"
-				placeholder={districtDisabled ? 'Choose a region first' : 'All towns'}
-				icon={Building2}
-				bind:value={districtText}
-				options={districtOptions}
-				leadingOptions={districtAll}
-				emptyOptions={districtOptions}
-				current={currentDistrict}
-				disabled={districtDisabled}
-				onselect={picked}
-				oninput={() => (districtError = '')}
-				error={districtError}
-				variant="compact"
-			/>
 			<ComboField
 				id="{idPrefix}-service"
 				label="What needs cleaning?"

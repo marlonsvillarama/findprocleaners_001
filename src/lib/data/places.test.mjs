@@ -31,3 +31,14 @@ test('places: nationwide or unknown gives none', () => {
 	assert.equal(placeForListing({ city: 'New Zealand' }), null);
 	assert.equal(placeForListing({}), null);
 });
+
+test('nearbyRegions: neighbours first, never itself', async () => {
+	const { nearbyRegions } = await import('./places.js');
+	const { regions } = await import('./regions.js');
+	const wellington = nearbyRegions('wellington').map((r) => r.slug);
+	assert.ok(wellington.includes('manawatu-whanganui'), wellington.join());
+	assert.ok(!wellington.includes('wellington'));
+	assert.equal(nearbyRegions('southland')[0].slug, 'otago');
+	for (const r of regions) assert.ok(nearbyRegions(r.slug).length >= 2, r.slug);
+	assert.deepEqual(nearbyRegions('nowhere'), []);
+});

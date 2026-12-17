@@ -19,7 +19,7 @@
 		"discover:export": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/discovery/export-csv.mjs",
 		"discover:promote": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/discovery/promote.mjs",
 		"test:discovery": "node --test scripts/discovery/test/",
-		"test:areas": "node --test src/lib/data/service-areas.test.mjs src/lib/data/nz-postcodes.test.mjs src/lib/data/nearest.test.mjs src/lib/admin/details-request.test.mjs src/lib/admin/faqs.test.mjs src/lib/admin/notes.test.mjs src/lib/admin/email-templates.test.mjs src/lib/admin/listing-filter.test.mjs src/lib/admin/house-scopes.test.mjs src/lib/admin/reviews.test.mjs src/lib/server/listing-image-url.test.mjs src/lib/data/video.test.mjs src/lib/data/places.test.mjs src/lib/data/listing-url.test.mjs src/lib/data/services-data.test.mjs"
+		"test:areas": "node --test src/lib/data/service-areas.test.mjs src/lib/data/nz-postcodes.test.mjs src/lib/data/nearest.test.mjs src/lib/admin/details-request.test.mjs src/lib/admin/faqs.test.mjs src/lib/admin/notes.test.mjs src/lib/admin/email-templates.test.mjs src/lib/admin/listing-filter.test.mjs src/lib/admin/house-scopes.test.mjs src/lib/admin/reviews.test.mjs src/lib/server/listing-image-url.test.mjs src/lib/data/video.test.mjs src/lib/data/places.test.mjs src/lib/data/listing-url.test.mjs src/lib/data/services-data.test.mjs src/lib/admin/intake-rules.test.mjs src/lib/data/markdown.test.mjs"
 	},
 	"devDependencies": {
 		"@fontsource-variable/plus-jakarta-sans": "^5.3.1",
@@ -46,6 +46,7 @@
 	},
 	"dependencies": {
 		"@supabase/supabase-js": "^2.76.1",
-		"@tabler/icons-svelte": "^3.35.0"
+		"@tabler/icons-svelte": "^3.35.0",
+		"markdown-it": "^15.1.0"
 	}
 }

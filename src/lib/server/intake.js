@@ -8,7 +8,7 @@
  * is typed in from what the business itself sends.
  */
 import { adminDb } from '$lib/server/admin-db.js';
-import { checkContact, cleanNzbn, isFacebookUrl, readiness, tidyWebsite } from '$lib/admin/intake-rules.js';
+import { checkContact, cleanNzbn, readiness } from '$lib/admin/intake-rules.js';
 import { cleanFaqs } from '$lib/admin/faqs.js';
 import { cleanReview, reviewTimestamp, reviewTotals } from '$lib/admin/reviews.js';
 import { addNoteItem, cleanNoteText, editNoteItem, notePreview, readNoteItem, removeNoteItem, restoreNoteItem } from '$lib/admin/notes.js';
@@ -22,7 +22,7 @@ import { PUBLIC_SUPABASE_URL } from '$env/static/public';
 import { parseVideo, youtubeThumb } from '$lib/data/video.js';
 
 export const DRAFT_FIELDS =
-	'id, source, status, name, contact_name, phone, email, website, facebook_url, nzbn, domain, street, postcode, town, region, regions, services, house_scopes, areas, area_phones, maps_url, description, business_type, free_quotes, jobs_completed, image, photos, video_url, video, faqs, notes, note_items, activity, listing_id, created_at, updated_at';
+	'id, source, status, name, contact_name, phone, mobile, email, website, facebook_url, nzbn, domain, street, postcode, town, region, regions, services, house_scopes, areas, area_phones, maps_url, description, business_type, free_quotes, jobs_completed, image, photos, video_url, video, faqs, notes, note_items, activity, listing_id, created_at, updated_at';
 
 /** Thrown when the database is missing this migration: the page shows how to fix it. */
 export class SetupError extends Error {}
@@ -33,7 +33,7 @@ const entry = (kind, text) => ({ at: now(), kind, text });
 function check(error, what) {
 	if (!error) return;
 	if (error.code === '42703' || error.code === 'PGRST204' || /column .* does not exist/i.test(error.message)) {
-		const file = /note_items/.test(error.message) ? '2026-12-draft-note-items.sql' : /contact_name/.test(error.message) ? '2026-12-draft-contact-name.sql' : /nzbn/.test(error.message) ? '2026-12-draft-nzbn.sql' : /faqs/.test(error.message) ? '2026-12-listing-faqs.sql' : /facebook_url/.test(error.message) ? '2026-12-draft-facebook.sql' : /\b(photos|video_url|video)\b/.test(error.message) ? '2026-12-listing-media.sql' : /\bimage\b/.test(error.message) ? '2026-12-listing-image.sql' : /area_phones/.test(error.message) ? '2026-12-area-phones.sql' : /regions/.test(error.message) ? '2026-12-intake-regions.sql' : '2026-12-manual-intake.sql';
+		const file = /\bmobile\b/.test(error.message) ? '2026-12-draft-mobile.sql' : /note_items/.test(error.message) ? '2026-12-draft-note-items.sql' : /contact_name/.test(error.message) ? '2026-12-draft-contact-name.sql' : /nzbn/.test(error.message) ? '2026-12-draft-nzbn.sql' : /faqs/.test(error.message) ? '2026-12-listing-faqs.sql' : /facebook_url/.test(error.message) ? '2026-12-draft-facebook.sql' : /\b(photos|video_url|video)\b/.test(error.message) ? '2026-12-listing-media.sql' : /\bimage\b/.test(error.message) ? '2026-12-listing-image.sql' : /area_phones/.test(error.message) ? '2026-12-area-phones.sql' : /regions/.test(error.message) ? '2026-12-intake-regions.sql' : '2026-12-manual-intake.sql';
 		throw new SetupError(`Run supabase/migrations/${file} in the Supabase SQL editor, then reload.`);
 	}
 	throw new Error(`${what}: ${error.message}`);
@@ -75,9 +75,10 @@ async function save(id, patch, log) {
  * `areaPhones` ({ town: phone }) are checked too, reported on their own field.
  * The entry being edited and its own listing are left out.
  */
-export async function findDuplicates({ name = '', phone = '', website = '', areaPhones = {}, excludeId = null, excludeListingId = null }) {
+export async function findDuplicates({ name = '', phone = '', mobile = '', website = '', areaPhones = {}, excludeId = null, excludeListingId = null }) {
 	const mine = [
 		{ field: 'phone', n: normalisePhone(phone) },
+		{ field: 'mobile', n: normalisePhone(mobile) },
 		...Object.entries(areaPhones ?? {}).map(([town, num]) => ({ field: areaPhoneField(town), n: normalisePhone(num) }))
 	].filter((x) => x.n);
 	const d = domainOf(website);
@@ -85,7 +86,7 @@ export async function findDuplicates({ name = '', phone = '', website = '', area
 	if (!mine.length && !d && n.length < 3) return { exact: [], near: [] };
 	const db = adminDb();
 	const [drafts, listings] = await Promise.all([
-		db.from('fpc_listing_drafts').select('id, name, phone, area_phones, domain, status').limit(5000),
+		db.from('fpc_listing_drafts').select('id, name, phone, mobile, area_phones, domain, status').limit(5000),
 		db.from('fpc_listings').select('id, name, phone_1, phone_2, website').limit(5000)
 	]);
 	check(drafts.error, 'Could not check duplicates');
@@ -93,7 +94,7 @@ export async function findDuplicates({ name = '', phone = '', website = '', area
 	const rows = [
 		...drafts.data
 			.filter((r) => r.id !== excludeId)
-			.map((r) => ({ where: 'draft', id: r.id, name: r.name, status: r.status, phones: [r.phone, ...Object.values(r.area_phones ?? {})], domain: r.domain })),
+			.map((r) => ({ where: 'draft', id: r.id, name: r.name, status: r.status, phones: [r.phone, r.mobile, ...Object.values(r.area_phones ?? {})], domain: r.domain })),
 		...listings.data.filter((r) => r.id !== excludeListingId).map((r) => ({ where: 'listing', id: r.id, name: r.name, phones: [r.phone_1, r.phone_2], domain: domainOf(r.website ?? '') }))
 	];
 	const exact = [];
@@ -129,8 +130,10 @@ export async function addDraft(input) {
 			status: 'new',
 			name: values.name,
 			phone: values.phone || null,
+			mobile: values.mobile || null,
 			email: values.email || null,
 			website: values.website || null,
+			facebook_url: values.facebook_url || null,
 			domain,
 			town: values.town || null,
 			region,
@@ -163,8 +166,6 @@ export async function updateDraft(id, input) {
 	const videoUrl = String(input.video_url ?? '').trim();
 	const parsedVideo = parseVideo(videoUrl, { allowLocal: allowLocalLinks() });
 	if (videoUrl && !parsedVideo) errors.video_url = 'Paste a link to the video, starting with https://';
-	const facebook = String(input.facebook_url ?? '').trim();
-	if (facebook && !isFacebookUrl(facebook)) errors.facebook_url = 'Paste a link to their Facebook page.';
 	const nzbn = cleanNzbn(input.nzbn);
 	if (nzbn.error) errors.nzbn = nzbn.error;
 	const faqs = cleanFaqs(input.faqs);
@@ -179,9 +180,10 @@ export async function updateDraft(id, input) {
 	const patch = {
 		name: values.name,
 		phone: values.phone || null,
+		mobile: values.mobile || null,
 		email: values.email || null,
 		website: values.website || null,
-		facebook_url: facebook ? tidyWebsite(facebook) : null,
+		facebook_url: values.facebook_url || null,
 		contact_name: String(input.contact_name ?? '').trim().slice(0, 120) || null,
 		nzbn: nzbn.value || null,
 		domain: domainOf(values.website) || null,
@@ -524,7 +526,9 @@ function listingRow(d) {
 		zip: d.postcode,
 		website: d.website,
 		email_1: d.email,
-		phone_1: d.phone,
+		// The main phone first; a mobile alone is the first phone.
+		phone_1: d.phone || d.mobile || null,
+		phone_2: d.phone && d.mobile ? d.mobile : null,
 		// Every covered town: what public search matches on.
 		areas_served: coveredTowns(d.regions, d.areas).join(', ') || null,
 		description: d.description,
